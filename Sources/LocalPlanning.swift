@@ -125,6 +125,8 @@ private enum PlanningOCR {
 struct PlanningEditor: View {
     @State private var shifts: [ShiftLine] = []
     @State private var history: [String] = []
+    @State private var changes: [ShiftChange] = []
+    @State private var showHandover = false
     @State private var review: ScanReview?
     @State private var camera = false
     @State private var photo: PhotosPickerItem?
@@ -135,7 +137,11 @@ struct PlanningEditor: View {
     @AppStorage("managerDisplayName") private var displayName = ""
     private let fixture: Bool
     init(fixture: Bool) { self.fixture = fixture }
-    struct PlanningFile: Codable { var shifts: [ShiftLine]; var history: [String] }
+    struct PlanningFile: Codable {
+        var shifts: [ShiftLine]
+        var history: [String]
+        var changes: [ShiftChange]? = nil
+    }
 
     var body: some View {
         List {
@@ -148,6 +154,9 @@ struct PlanningEditor: View {
                 }.disabled(busy || blocked)
                 Button("Ajouter un créneau", systemImage: "plus") {
                     review = ScanReview(shifts: [ShiftLine()])
+                }.disabled(busy || blocked)
+                Button("Préparer le brief de relève", systemImage: "list.bullet.clipboard") {
+                    showHandover = true
                 }.disabled(busy || blocked)
                 if busy { ProgressView("Lecture du planning…") }
             } footer: {
@@ -195,12 +204,17 @@ struct PlanningEditor: View {
                 ShiftReviewScreen(review: review, commitLabel: "Enregistrer les créneaux", save: append)
             }
         }
+        .sheet(isPresented: $showHandover) {
+            HandoverScreen(shifts: shifts, changes: changes)
+        }
         .sheet(item: $changedShift) { existing in
             ShiftReviewScreen(review: ScanReview(shifts: [existing]), commitLabel: "Enregistrer la modification", editing: true) { rows in
                 guard let row = rows.first, let i = shifts.firstIndex(where: { $0.id == row.id }) else { return false }
+                guard shifts[i] != row else { return true }
+                let change = ShiftChange(before: shifts[i], after: row)
                 var updated = shifts
                 updated[i] = row
-                return persist(updated, historyItem: "Créneau modifié : \(row.name) · \(row.status)")
+                return persist(updated, historyItem: "Créneau modifié : \(row.name) · \(row.status)", change: change)
             }
         }
     }
@@ -220,7 +234,7 @@ struct PlanningEditor: View {
     private func load() {
         do {
             if let file = try CarnetDisk.load(PlanningFile.self, "planning") {
-                shifts = file.shifts; history = file.history
+                shifts = file.shifts; history = file.history; changes = file.changes ?? []
             } else if fixture {
                 shifts = [
                     ShiftLine(name: "Remplacement BOF", day: "07/12/2026", start: "06:00", end: "13:00", status: "À couvrir"),
@@ -252,14 +266,15 @@ struct PlanningEditor: View {
     static func identity(_ row: ShiftLine) -> String {
         [row.name.trimmingCharacters(in: .whitespacesAndNewlines).folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "fr_FR")), row.day, row.start, row.end].joined(separator: "\u{1F}")
     }
-    private func persist(_ list: [ShiftLine], historyItem: String) -> Bool {
+    private func persist(_ list: [ShiftLine], historyItem: String, change: ShiftChange? = nil) -> Bool {
         guard !blocked else { return false }
         let stamp = Date.now.formatted(date: .numeric, time: .shortened)
         let author = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         let log = ["\(historyItem) · \(author.isEmpty ? "Sur cet iPhone" : author) · \(stamp)"] + history
+        let updatedChanges = change.map { [$0] + changes } ?? changes
         do {
-            if !fixture { try CarnetDisk.save(PlanningFile(shifts: list, history: log), "planning") }
-            shifts = list; history = log
+            if !fixture { try CarnetDisk.save(PlanningFile(shifts: list, history: log, changes: updatedChanges), "planning") }
+            shifts = list; history = log; changes = updatedChanges
             return true
         } catch { self.error = "L’enregistrement a échoué. Le brouillon n’a pas été fermé."; return false }
     }

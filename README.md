@@ -16,3 +16,9 @@ Application iPhone native SwiftUI, iOS 26 ou plus récent. Aucun envoi TestFligh
 
 ## Contrôle
 GitHub Actions doit compiler et exécuter les vérifications sur simulateur iPhone 18 Pro, puis produire un enregistrement du parcours UI. La caméra physique, les exports dans Excel et la signature TestFlight nécessitent une validation distincte. La production de vues, l’exécution des tests et la publication sont des étapes indépendantes.
+
+### Brief de relève
+
+Dans **Équipe → Planning → Préparer le brief de relève**, choisis une date. Le brief distingue les créneaux à couvrir, les changements et l’équipe prévue. Pour signaler une absence, passe le créneau en **À couvrir** sans en saisir le motif. Le brief respecte la date et montre l’horaire du planning sans suggérer un remplaçant. Les faits restent sur l’iPhone ; le bouton de partage n’apparaît qu’après validation.
+
+Si Apple Intelligence est disponible et que le brief contient 2 à 40 entrées, la priorisation facultative réorganise les entrées à l’intérieur de leurs sections. Le modèle Apple ne voit que des identifiants temporaires, des horaires et des types d’entrée, sans noms, rayons, photos ni notes. L’app ne reprend aucune phrase du modèle et rejette tout résultat qui invente, omet ou duplique une entrée. Le brief standard reste disponible sans Apple Intelligence.

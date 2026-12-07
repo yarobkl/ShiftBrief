@@ -1,7 +1,7 @@
 name: Validation ShiftBrief iPhone
 on:
   push:
-    branches: [main]
+    branches: [main, feature/brief-de-releve]
   workflow_dispatch:
 concurrency:
   group: carnet-validation-${{ github.ref }}
