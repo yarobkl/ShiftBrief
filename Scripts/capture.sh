@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export LC_ALL=en_US.UTF-8
-command -v xcodegen >/dev/null || { echo "XcodeGen requis."; exit 1; }
 test -f ShiftBrief.xcodeproj/project.pbxproj
 available="$(xcrun simctl list devices available -j)"
 model="${TARGET_IPHONE_MODEL:-iPhone 18 Pro}"
