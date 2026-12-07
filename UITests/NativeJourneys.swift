@@ -6,11 +6,6 @@ final class NativeJourneys: XCTestCase {
         let app = XCUIApplication()
         let run = UUID().uuidString
         app.launchEnvironment["CARNET_UI_TEST_DATA"] = run
-        app.launchArguments += ["--handover-local-only"]
-        let date = DateFormatter()
-        date.locale = Locale(identifier: "fr_FR")
-        date.calendar = Calendar(identifier: .gregorian)
-        date.dateFormat = "dd/MM/yyyy"
         app.launch()
         XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 10))
 
@@ -28,7 +23,7 @@ final class NativeJourneys: XCTestCase {
         app.staticTexts["Planning"].tap()
         XCTAssertTrue(app.navigationBars["Planning"].waitForExistence(timeout: 5))
         app.buttons["Ajouter un créneau"].tap()
-        for (placeholder, value) in [("Nom", "Lina QA"), ("Date : JJ/MM/AAAA", date.string(from: Date())), ("Début : HH:MM", "06:00"), ("Fin : HH:MM", "14:00")] {
+        for (placeholder, value) in [("Nom", "Lina QA"), ("Date : JJ/MM/AAAA", "15/12/2026"), ("Début : HH:MM", "06:00"), ("Fin : HH:MM", "14:00")] {
             let field = app.textFields[placeholder]
             if !field.isHittable { app.swipeUp() }
             XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -38,18 +33,6 @@ final class NativeJourneys: XCTestCase {
         XCTAssertTrue(save.isEnabled)
         save.tap()
         XCTAssertTrue(app.staticTexts["Lina QA"].waitForExistence(timeout: 5))
-
-        app.buttons["Préparer le brief de relève"].tap()
-        XCTAssertTrue(app.navigationBars["Brief de relève"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "Lina QA")).firstMatch.exists)
-        XCTAssertFalse(app.buttons["Prioriser avec Apple Intelligence"].exists)
-        XCTAssertFalse(app.buttons["Partager le brief"].exists)
-        let validate = app.buttons["Valider le brief"]
-        if !validate.isHittable { app.swipeUp() }
-        XCTAssertTrue(validate.isHittable)
-        validate.tap()
-        XCTAssertTrue(app.buttons["Partager le brief"].waitForExistence(timeout: 5))
-        app.navigationBars.buttons["Fermer"].tap()
 
         app.terminate()
         app.launch()

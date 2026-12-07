@@ -26,15 +26,17 @@ mkdir -p Captures
 xcrun simctl list devices -j > Captures/simulateurs.json
 xcodebuild -version > Captures/xcode.txt
 ditto -c -k --keepParent CarnetPrototype.xcodeproj Captures/Carnet-Xcode-projet.zip
+xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -resultBundlePath Captures/Carnet.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests.log
 xcrun simctl ui "$UDID" appearance light
 xcrun simctl io "$UDID" recordVideo --codec=h264 --force Captures/Carnet-parcours-iPhone18Pro.mp4 &
 REC=$!
 trap 'kill -INT "$REC" 2>/dev/null || true; wait "$REC" 2>/dev/null || true' EXIT
-xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests -resultBundlePath Captures/Carnet-UI.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests-ui.log
+xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests/HandoverJourney -resultBundlePath Captures/Handover-UI.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests-handover-ui.log || handover_status=$?
 kill -INT "$REC" 2>/dev/null || true
 wait "$REC" || true
 trap - EXIT
-xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -resultBundlePath Captures/Carnet.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests.log
+xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests/NativeJourneys -resultBundlePath Captures/Carnet-UI.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests-ui.log || planning_status=$?
+xcrun xcresulttool export attachments --path Captures/Handover-UI.xcresult --output-path Captures/Handover-attachments || true
 xcrun simctl install "$UDID" "$app"
 for mode in light dark; do
   xcrun simctl ui "$UDID" appearance "$mode"
@@ -44,3 +46,5 @@ for mode in light dark; do
     xcrun simctl io "$UDID" screenshot "Captures/${mode}-${screen}.png"
   done
 done
+
+if [[ "${handover_status:-0}" != "0" || "${planning_status:-0}" != "0" ]]; then exit 1; fi

@@ -13,6 +13,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: fr.yaroconsulting.carnet.preview
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: ShiftBrief
         INFOPLIST_KEY_NSCameraUsageDescription: ShiftBrief utilise la caméra pour lire le planning sur cet iPhone.
