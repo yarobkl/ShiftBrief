@@ -1,0 +1,52 @@
+name: CarnetPrototype
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: 5.0
+targets:
+  CarnetPrototype:
+    type: application
+    platform: iOS
+    sources: [Sources]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: fr.yaroconsulting.carnet.preview
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: ShiftBrief
+        INFOPLIST_KEY_NSCameraUsageDescription: ShiftBrief utilise la caméra pour lire le planning sur cet iPhone.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: 1
+        MARKETING_VERSION: 0.1
+        CURRENT_PROJECT_VERSION: 1
+  CarnetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies:
+      - target: CarnetPrototype
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: fr.yaroconsulting.carnet.preview.tests
+  CarnetUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: CarnetPrototype
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: fr.yaroconsulting.carnet.preview.uitests
+        TEST_TARGET_NAME: CarnetPrototype
+schemes:
+  CarnetPrototype:
+    build:
+      targets:
+        CarnetPrototype: all
+    test:
+      targets:
+        - CarnetTests
+        - CarnetUITests

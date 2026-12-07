@@ -1,0 +1,50 @@
+name: Compatibilité technique iOS 26
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios26:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Générer le projet Xcode
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          mkdir -p Validation
+          ditto -c -k --keepParent CarnetPrototype.xcodeproj Validation/Carnet-Xcode-projet.zip
+      - name: Vérifier la compilation et les tests sans produire de visuel
+        run: |
+          set -euo pipefail
+          if [[ -d /Applications/Xcode_26.5.app ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer
+          fi
+          xcodebuild -version | tee Validation/xcode.txt
+          xcrun simctl list devices available -j > Validation/ios26-simulateurs.json
+          UDID="$(python3 - <<'PY'
+          import json,re,sys
+          devices=json.load(open("Validation/ios26-simulateurs.json"))["devices"]
+          for key in sorted(devices,key=lambda x:tuple(map(int,re.findall(r'\d+',x))),reverse=True):
+              if "SimRuntime.iOS-26" in key:
+                  for d in devices[key]:
+                      if d["name"]=="iPhone 17 Pro":
+                          print(d["udid"])
+                          sys.exit(0)
+          sys.exit("Simulateur iPhone 17 Pro iOS 26 indisponible")
+          PY
+          )"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -resultBundlePath Validation/Carnet.xcresult CODE_SIGNING_ALLOWED=NO test | tee Validation/tests.log
+          xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests -resultBundlePath Validation/Carnet-UI.xcresult CODE_SIGNING_ALLOWED=NO test | tee Validation/tests-ui.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Carnet-iOS26-validation-technique
+          path: Validation/
+          if-no-files-found: warn
+          retention-days: 7

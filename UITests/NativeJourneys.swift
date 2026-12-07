@@ -1,0 +1,45 @@
+import XCTest
+
+final class NativeJourneys: XCTestCase {
+    @MainActor
+    func testPersonalTaskAndManualSchedulePersistAcrossRelaunch() {
+        let app = XCUIApplication()
+        let run = UUID().uuidString
+        app.launchEnvironment["CARNET_UI_TEST_DATA"] = run
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 10))
+
+        app.tabBars.buttons["Mon carnet"].tap()
+        XCTAssertTrue(app.navigationBars["Mon carnet"].waitForExistence(timeout: 5))
+        app.navigationBars.buttons["Ajouter"].tap()
+        app.buttons["Nouvelle tâche"].tap()
+        let task = app.textFields["Titre"]
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
+        task.tap(); task.typeText("Faire le point terrain")
+        app.navigationBars.buttons["Enregistrer"].tap()
+        XCTAssertTrue(app.staticTexts["Faire le point terrain"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Équipe"].tap()
+        app.staticTexts["Planning"].tap()
+        XCTAssertTrue(app.navigationBars["Planning"].waitForExistence(timeout: 5))
+        app.buttons["Ajouter un créneau"].tap()
+        for (placeholder, value) in [("Nom", "Lina QA"), ("Date : JJ/MM/AAAA", "15/12/2026"), ("Début : HH:MM", "06:00"), ("Fin : HH:MM", "14:00")] {
+            let field = app.textFields[placeholder]
+            if !field.isHittable { app.swipeUp() }
+            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            field.tap(); field.typeText(value)
+        }
+        let save = app.navigationBars.buttons["Enregistrer les créneaux"]
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Lina QA"].waitForExistence(timeout: 5))
+
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["Équipe"].tap()
+        app.staticTexts["Planning"].tap()
+        XCTAssertTrue(app.staticTexts["Lina QA"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Mon carnet"].tap()
+        XCTAssertTrue(app.staticTexts["Faire le point terrain"].waitForExistence(timeout: 5))
+    }
+}
