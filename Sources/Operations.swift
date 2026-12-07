@@ -227,9 +227,11 @@ struct ReportScreen: View {
                     ForEach(Set(rows.map(\.area)).sorted(), id: \.self) { Text($0).tag($0) }
                 }
             }
-            Section("Formats") {
+            Section {
                 Button("Excel (.xlsx)", systemImage: "tablecells") { create(excel: true) }.disabled(filtered.isEmpty)
                 Button("Rapport PDF", systemImage: "doc.richtext") { create(excel: false) }.disabled(filtered.isEmpty)
+            } header: {
+                Text("Formats")
             } footer: {
                 Text(filtered.isEmpty ? "Aucune ronde à exporter pour cette sélection." : "\(filtered.count) intervention(s). Aucun envoi automatique.")
             }
