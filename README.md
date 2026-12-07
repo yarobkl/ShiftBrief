@@ -4,8 +4,8 @@ Application iPhone native SwiftUI, iOS 26 ou plus récent. Aucun envoi TestFligh
 
 ## Ouvrir dans Xcode
 1. Cloner le dépôt public `yarobkl/ShiftBrief`.
-2. Depuis le dossier, lancer `xcodegen generate` (si nécessaire, `brew install xcodegen`).
-3. Ouvrir `CarnetPrototype.xcodeproj` et choisir le schéma `CarnetPrototype`.
+2. Ouvrir la branche `setup/xcode-cloud` ; le projet Xcode y est déjà inclus.
+3. Ouvrir `ShiftBrief.xcodeproj` et choisir le schéma `ShiftBrief`.
 4. Pour tester sur un iPhone, choisir son équipe dans Signing & Capabilities. Pour TestFlight, vérifier son identifiant d’app et le profil de signature avant de configurer Xcode Cloud dans Xcode.
 
 ## Ce que couvre cette branche
@@ -22,3 +22,7 @@ GitHub Actions doit compiler et exécuter les vérifications sur simulateur iPho
 Dans **Équipe → Planning → Préparer le brief de relève**, choisis une date. Le brief distingue les créneaux à couvrir, les changements et l’équipe prévue. Pour signaler une absence, passe le créneau en **À couvrir** sans en saisir le motif. Le brief respecte la date et montre l’horaire du planning sans suggérer un remplaçant. Les faits restent sur l’iPhone ; le bouton de partage n’apparaît qu’après validation.
 
 Si Apple Intelligence est disponible et que le brief contient 2 à 40 entrées, la priorisation facultative réorganise les entrées à l’intérieur de leurs sections. Le modèle Apple ne voit que des identifiants temporaires, des horaires et des types d’entrée, sans noms, rayons, photos ni notes. L’app ne reprend aucune phrase du modèle et rejette tout résultat qui invente, omet ou duplique une entrée. Le brief standard reste disponible sans Apple Intelligence.
+
+### Première archive cloud
+
+Utiliser la branche `setup/xcode-cloud`, `ShiftBrief.xcodeproj` et le schéma partagé `ShiftBrief`. Identifiant prévu : `fr.yaroconsulting.shiftbrief`. Le projet peut être ouvert dans Xcode 15 ; la compilation demande Xcode 26 ou plus récent. La première archive doit rester sans distribution.

@@ -13,10 +13,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Générer le projet Xcode
         run: |
-          command -v xcodegen || brew install xcodegen
-          xcodegen generate
+          test -f ShiftBrief.xcodeproj/project.pbxproj
           mkdir -p Validation
-          ditto -c -k --keepParent CarnetPrototype.xcodeproj Validation/Carnet-Xcode-projet.zip
+          ditto -c -k --keepParent ShiftBrief.xcodeproj Validation/Carnet-Xcode-projet.zip
       - name: Vérifier la compilation et les tests sans produire de visuel
         run: |
           set -euo pipefail
@@ -39,8 +38,8 @@ jobs:
           )"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -resultBundlePath Validation/Carnet.xcresult CODE_SIGNING_ALLOWED=NO test | tee Validation/tests.log
-          xcodebuild -project CarnetPrototype.xcodeproj -scheme CarnetPrototype -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests -resultBundlePath Validation/Carnet-UI.xcresult CODE_SIGNING_ALLOWED=NO test | tee Validation/tests-ui.log
+          xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -resultBundlePath Validation/Carnet.xcresult CODE_SIGNING_ALLOWED=NO test | tee Validation/tests.log
+          xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests -resultBundlePath Validation/Carnet-UI.xcresult CODE_SIGNING_ALLOWED=NO test | tee Validation/tests-ui.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

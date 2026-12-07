@@ -1,7 +1,7 @@
 name: Validation ShiftBrief iPhone
 on:
   push:
-    branches: [main, feature/brief-de-releve]
+    branches: [main, feature/brief-de-releve, setup/xcode-cloud]
   workflow_dispatch:
 concurrency:
   group: carnet-validation-${{ github.ref }}
@@ -14,8 +14,6 @@ jobs:
     timeout-minutes: 28
     steps:
       - uses: actions/checkout@v4
-      - name: Préparer XcodeGen
-        run: command -v xcodegen || brew install xcodegen
       - name: Compiler et capturer sur iPhone 18 Pro
         env:
           TARGET_IPHONE_MODEL: iPhone 18 Pro
