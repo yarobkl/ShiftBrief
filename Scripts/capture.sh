@@ -25,7 +25,10 @@ mkdir -p Captures
 xcrun simctl list devices -j > Captures/simulateurs.json
 xcodebuild -version > Captures/xcode.txt
 ditto -c -k --keepParent ShiftBrief.xcodeproj Captures/Carnet-Xcode-projet.zip
-xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -resultBundlePath Captures/Carnet.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests.log
+scenario="${CAPTURE_SCENARIO:-all}"
+if [[ "$scenario" == releve || "$scenario" == all ]]; then
+  xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -resultBundlePath Captures/Carnet.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests.log
+fi
 xcrun simctl ui "$UDID" appearance light
 stop_recording() {
   if [[ -n "${REC:-}" ]]; then
@@ -43,9 +46,22 @@ record_suite() {
   stop_recording
   return "$status"
 }
-record_suite CarnetUITests/HandoverJourney ShiftBrief-releve-iPhone18Pro.mp4 Handover-UI.xcresult tests-handover-ui.log || handover_status=$?
-record_suite CarnetUITests/NativeJourneys ShiftBrief-parcours-iPhone18Pro.mp4 Carnet-UI.xcresult tests-ui.log || planning_status=$?
+capture_status=0
+if [[ "$scenario" == releve || "$scenario" == all ]]; then
+  record_suite CarnetUITests/HandoverJourney ShiftBrief-releve-iPhone18Pro.mp4 Handover-UI.xcresult tests-handover-ui.log || capture_status=1
+fi
+if [[ "$scenario" == livraisons || "$scenario" == all ]]; then
+  record_suite CarnetUITests/NativeJourneys/testTruckConfirmationAndAgendaSurviveRelaunch ShiftBrief-livraisons-iPhone18Pro.mp4 Livraisons-UI.xcresult tests-livraisons.log || capture_status=1
+fi
+if [[ "$scenario" == quotidien || "$scenario" == all ]]; then
+  record_suite CarnetUITests/NativeJourneys/testRoundCreatesBothExportPreviewsWithoutSharing ShiftBrief-rondes-iPhone18Pro.mp4 Rondes-UI.xcresult tests-rondes.log || capture_status=1
+  record_suite CarnetUITests/NativeJourneys/testNotebookKeepsPrivateNotesAndInterviewSeparateFromTeam ShiftBrief-carnet-iPhone18Pro.mp4 Carnet-UI.xcresult tests-carnet.log || capture_status=1
+  record_suite CarnetUITests/NativeJourneys/testPersonalTaskAndManualSchedulePersistAcrossRelaunch ShiftBrief-planning-iPhone18Pro.mp4 Planning-UI.xcresult tests-planning.log || capture_status=1
+fi
 trap - EXIT
+if [[ "$scenario" != releve && "$scenario" != all ]]; then
+  exit "$capture_status"
+fi
 xcrun xcresulttool export attachments --path Captures/Handover-UI.xcresult --output-path Captures/Handover-attachments || true
 xcrun simctl install "$UDID" "$app"
 for mode in light dark; do
@@ -57,4 +73,4 @@ for mode in light dark; do
   done
 done
 
-if [[ "${handover_status:-0}" != "0" || "${planning_status:-0}" != "0" ]]; then exit 1; fi
+exit "$capture_status"

@@ -11,17 +11,22 @@ permissions:
 jobs:
   capture:
     runs-on: xcode-27
-    timeout-minutes: 28
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [releve, livraisons, quotidien]
     steps:
       - uses: actions/checkout@v4
       - name: Compiler et capturer sur iPhone 18 Pro
         env:
           TARGET_IPHONE_MODEL: iPhone 18 Pro
+          CAPTURE_SCENARIO: ${{ matrix.scenario }}
         run: bash Scripts/capture.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Carnet-iPhone18Pro-captures
+          name: ShiftBrief-iPhone18Pro-${{ matrix.scenario }}
           path: Captures/
           if-no-files-found: warn
           retention-days: 7
