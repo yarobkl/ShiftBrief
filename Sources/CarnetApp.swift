@@ -36,10 +36,9 @@ struct Workbench: View {
     @State private var teamPath: [Screen] = []
     @State private var todayPath: [Screen] = []
     @State private var showActivity = false
-    @State private var editDelivery = false
     @State private var addTruck = false
     @State private var trucks: [Truck] = []
-    @State private var selectedTruck: UUID?
+    @State private var arrivalDraft: Truck?
     @State private var deliveryFailure: String?
     @State private var localReadFailed = false
     @AppStorage("managerDisplayName") private var displayName = ""
@@ -91,17 +90,15 @@ struct Workbench: View {
                 NavigationStack { notebook }
             }
         }
-        .sheet(isPresented: $editDelivery) {
-            if let id = selectedTruck, let truck = trucks.first(where: { $0.id == id }) {
-                ArrivalSheet(truck: truck, editingFixture: fixture, profile: displayName) { time, departments, author in
-                    guard let index = trucks.firstIndex(where: { $0.id == id }) else { return false }
-                    var next = trucks
-                    next[index].arrived = time
-                    next[index].confirmed = .now
-                    next[index].confirmedBy = author
-                    next[index].departments = departments
-                    return saveTrucks(next)
-                }
+        .sheet(item: $arrivalDraft) { truck in
+            ArrivalSheet(truck: truck, editingFixture: fixture, profile: displayName) { time, departments, author in
+                guard let index = trucks.firstIndex(where: { $0.id == truck.id && $0.arrived == nil }) else { return false }
+                var next = trucks
+                next[index].arrived = time
+                next[index].confirmed = .now
+                next[index].confirmedBy = author
+                next[index].departments = departments
+                return saveTrucks(next)
             }
         }
         .sheet(isPresented: $showActivity) {
@@ -138,8 +135,10 @@ struct Workbench: View {
         if route == "notebook" { tab = .notebook; return }
         if route == "team" { tab = .team; return }
         if route == "arrival" {
-            tab = .team; teamPath = [.deliveries]; selectedTruck = trucks.last?.id
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { editDelivery = true }
+            tab = .team; teamPath = [.deliveries]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) {
+                arrivalDraft = trucks.last(where: { $0.arrived == nil })
+            }
             return
         }
         if let page = Screen(rawValue: route) {
@@ -242,10 +241,14 @@ struct Workbench: View {
             Section("En attente") {
                 ForEach(trucks.filter { $0.arrived == nil }) { truck in
                     Button {
-                        selectedTruck = truck.id
-                        editDelivery = true
-                    } label: { truckRow(truck) }
+                        arrivalDraft = truck
+                    } label: {
+                        truckRow(truck)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("truck-arrival-\(truck.label)")
                 }
                 if localReadFailed {
                     Text("Les livraisons ne sont pas disponibles.").foregroundStyle(.secondary)

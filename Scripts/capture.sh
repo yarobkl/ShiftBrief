@@ -27,14 +27,25 @@ xcodebuild -version > Captures/xcode.txt
 ditto -c -k --keepParent ShiftBrief.xcodeproj Captures/Carnet-Xcode-projet.zip
 xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -resultBundlePath Captures/Carnet.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests.log
 xcrun simctl ui "$UDID" appearance light
-xcrun simctl io "$UDID" recordVideo --codec=h264 --force Captures/Carnet-parcours-iPhone18Pro.mp4 &
-REC=$!
-trap 'kill -INT "$REC" 2>/dev/null || true; wait "$REC" 2>/dev/null || true' EXIT
-xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests/HandoverJourney -resultBundlePath Captures/Handover-UI.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests-handover-ui.log || handover_status=$?
-kill -INT "$REC" 2>/dev/null || true
-wait "$REC" || true
+stop_recording() {
+  if [[ -n "${REC:-}" ]]; then
+    kill -INT "$REC" 2>/dev/null || true
+    wait "$REC" || true
+    REC=""
+  fi
+}
+trap stop_recording EXIT
+record_suite() {
+  local suite="$1" video="$2" result="$3" log="$4" status=0
+  xcrun simctl io "$UDID" recordVideo --codec=h264 --force "Captures/$video" &
+  REC=$!
+  xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:"$suite" -resultBundlePath "Captures/$result" CODE_SIGNING_ALLOWED=NO test | tee "Captures/$log" || status=$?
+  stop_recording
+  return "$status"
+}
+record_suite CarnetUITests/HandoverJourney ShiftBrief-releve-iPhone18Pro.mp4 Handover-UI.xcresult tests-handover-ui.log || handover_status=$?
+record_suite CarnetUITests/NativeJourneys ShiftBrief-parcours-iPhone18Pro.mp4 Carnet-UI.xcresult tests-ui.log || planning_status=$?
 trap - EXIT
-xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests/NativeJourneys -resultBundlePath Captures/Carnet-UI.xcresult CODE_SIGNING_ALLOWED=NO test | tee Captures/tests-ui.log || planning_status=$?
 xcrun xcresulttool export attachments --path Captures/Handover-UI.xcresult --output-path Captures/Handover-attachments || true
 xcrun simctl install "$UDID" "$app"
 for mode in light dark; do

@@ -59,11 +59,11 @@ extension NativeJourneys {
         XCTAssertFalse(addTruck.isEnabled)
         fill("Libellé, ex. C1", "C7 QA", app)
         addTruck.tap()
-        let truck = app.staticTexts["C7 QA"]
-        XCTAssertTrue(truck.waitForExistence(timeout: 8))
+        let truck = app.buttons["truck-arrival-C7 QA"]
+        guard truck.waitForExistence(timeout: 10) else { return XCTFail("Camion à confirmer absent des livraisons.") }
         truck.tap()
         let confirm = app.navigationBars["Confirmer l’arrivée"].buttons["Valider"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        guard confirm.waitForExistence(timeout: 10) else { return XCTFail("La fiche de confirmation n’a pas été présentée après l’ouverture du camion.") }
         XCTAssertFalse(confirm.isEnabled)
         let author = app.textFields["Validé par"]
         XCTAssertTrue(author.waitForExistence(timeout: 8))
