@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 @testable import CarnetPrototype
 
 final class PlanningTests: XCTestCase {
@@ -54,5 +55,58 @@ extension PlanningTests {
         XCTAssertTrue(package.contains("A1:K2"))
         XCTAssertTrue(package.contains("Vérifier &lt; A &amp; B"))
         XCTAssertEqual(String(decoding: RoundReports.pdf([row]).prefix(4), as: UTF8.self), "%PDF")
+    }
+}
+
+extension PlanningTests {
+    @MainActor
+    func testVisionReadsPrintedPlanningAndKeepsIncompleteRowForReview() async throws {
+        let page = Self.planningImage([
+            "LINA    08/12/2026    07:00    14:15",
+            "SARAH    09/12/2026    08:00"
+        ])
+        let result = try await PlanningOCR.read([page])
+        XCTAssertEqual(result.shifts.map { $0.name.uppercased() }, ["LINA"])
+        XCTAssertEqual(result.shifts.map(\.day), ["08/12/2026"])
+        XCTAssertEqual(result.shifts.map(\.start), ["07:00"])
+        XCTAssertEqual(result.shifts.map(\.end), ["14:15"])
+        XCTAssertTrue(result.unresolved.contains { $0.uppercased().contains("SARAH") })
+    }
+
+    @MainActor
+    func testVisionReturnsNoShiftsForBlankImage() async throws {
+        let result = try await PlanningOCR.read([Self.planningImage([])])
+        XCTAssertTrue(result.shifts.isEmpty)
+        XCTAssertTrue(result.unresolved.isEmpty)
+    }
+
+    func testVisionRejectsCorruptImageAndPageOverflow() async throws {
+        do {
+            _ = try await PlanningOCR.read([Data("pas une image".utf8)])
+            XCTFail("Une photo corrompue ne doit pas produire de planning.")
+        } catch PlanningScanError.unreadableImage { }
+        do {
+            _ = try await PlanningOCR.read(Array(repeating: Data(), count: PlanningOCR.maxPages + 1))
+            XCTFail("Un trop grand nombre de pages ne doit pas être tronqué silencieusement.")
+        } catch PlanningScanError.tooManyPages { }
+    }
+
+    @MainActor
+    private static func planningImage(_ rows: [String]) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let size = CGSize(width: 1400, height: 620)
+        return UIGraphicsImageRenderer(size: size, format: format).pngData { context in
+            UIColor.white.setFill()
+            context.cgContext.fill(CGRect(origin: .zero, size: size))
+            let style: [NSAttributedString.Key: Any] = [
+                .font: UIFont.monospacedSystemFont(ofSize: 51, weight: .semibold),
+                .foregroundColor: UIColor.black
+            ]
+            for (index, row) in rows.enumerated() {
+                (row as NSString).draw(at: CGPoint(x: 55, y: CGFloat(120 + 125 * index)), withAttributes: style)
+            }
+        }
     }
 }

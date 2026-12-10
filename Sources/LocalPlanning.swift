@@ -3,6 +3,7 @@ import SwiftUI
 import PhotosUI
 import Vision
 import VisionKit
+import ImageIO
 
 enum CarnetDisk {
     private static var storageFolder: String {
@@ -92,16 +93,36 @@ private extension String {
     }
 }
 
-private enum PlanningOCR {
+enum PlanningScanError: Error {
+    case emptyDocument, tooManyPages, unreadableImage
+}
+
+enum PlanningOCR {
+    static let maxPages = 12
     static func read(_ images: [Data]) async throws -> ScanReview {
-        try await Task.detached(priority: .userInitiated) {
+        guard !images.isEmpty else { throw PlanningScanError.emptyDocument }
+        guard images.count <= maxPages else { throw PlanningScanError.tooManyPages }
+        return try await Task.detached(priority: .userInitiated) {
             var lines: [String] = []
             for bytes in images {
                 let request = VNRecognizeTextRequest()
                 request.recognitionLevel = .accurate
                 request.recognitionLanguages = ["fr-FR", "en-US"]
                 request.usesLanguageCorrection = false
-                try VNImageRequestHandler(data: bytes, options: [:]).perform([request])
+                guard let source = CGImageSourceCreateWithData(bytes as CFData, nil) else {
+                    throw PlanningScanError.unreadableImage
+                }
+                // Bound memory use without discarding the orientation of a photo taken on its side.
+                let thumbnailOptions: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 3600,
+                    kCGImageSourceShouldCacheImmediately: true
+                ]
+                guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary) else {
+                    throw PlanningScanError.unreadableImage
+                }
+                try VNImageRequestHandler(cgImage: image, orientation: .up, options: [:]).perform([request])
                 let boxes = (request.results ?? []).sorted { $0.boundingBox.midY > $1.boundingBox.midY }
                 var bands: [[VNRecognizedTextObservation]] = []
                 for box in boxes {
@@ -129,6 +150,9 @@ struct PlanningEditor: View {
     @State private var showHandover = false
     @State private var review: ScanReview?
     @State private var camera = false
+    @State private var pendingCameraResult: Result<[Data], Error>?
+    @State private var recognizedFeedback = 0
+    @State private var savedFeedback = 0
     @State private var photo: PhotosPickerItem?
     @State private var busy = false
     @State private var error: String?
@@ -147,7 +171,10 @@ struct PlanningEditor: View {
         List {
             Section {
                 if VNDocumentCameraViewController.isSupported {
-                    Button("Scanner un planning", systemImage: "doc.viewfinder") { camera = true }.disabled(busy || blocked)
+                    Button("Scanner un planning", systemImage: "doc.viewfinder") {
+                        pendingCameraResult = nil
+                        camera = true
+                    }.disabled(busy || blocked)
                 }
                 PhotosPicker(selection: $photo, matching: .images) {
                     Label("Importer la photo d’un planning", systemImage: "photo")
@@ -179,26 +206,24 @@ struct PlanningEditor: View {
         .onAppear(perform: load)
         .onChange(of: photo) { _, item in
             guard let item else { return }
+            busy = true
+            error = nil
             Task {
-                busy = true
                 defer { busy = false; photo = nil }
                 do {
-                    guard let data = try await item.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
-                    try await scan([data])
-                } catch { self.error = "Lecture impossible. Réessaie ou ajoute le créneau à la main." }
+                    guard let data = try await item.loadTransferable(type: Data.self) else { throw PlanningScanError.unreadableImage }
+                    await scan([data])
+                } catch { self.error = "Impossible d’ouvrir cette photo. Essaie une autre photo ou ajoute le créneau à la main." }
             }
         }
-        .fullScreenCover(isPresented: $camera) {
+        .fullScreenCover(isPresented: $camera, onDismiss: resumeCameraScan) {
             PlanningCamera { result in
+                pendingCameraResult = result
                 camera = false
-                if let result {
-                    switch result {
-                    case .success(let pages): Task { try? await scan(pages) }
-                    case .failure: error = "Le scan a échoué. Essaie une photo ou la saisie manuelle."
-                    }
-                }
             }.ignoresSafeArea()
         }
+        .sensoryFeedback(.success, trigger: recognizedFeedback)
+        .sensoryFeedback(.success, trigger: savedFeedback)
         .sheet(isPresented: Binding(get: { review != nil }, set: { if !$0 { review = nil } })) {
             if let review {
                 ShiftReviewScreen(review: review, commitLabel: "Enregistrer les créneaux", save: append)
@@ -219,16 +244,43 @@ struct PlanningEditor: View {
         }
     }
 
-    private func scan(_ images: [Data]) async throws {
-        busy = true
-        error = nil
-        defer { busy = false }
+    private func resumeCameraScan() {
+        let result = pendingCameraResult
+        pendingCameraResult = nil
+        switch result {
+        case .success(let pages):
+            busy = true
+            error = nil
+            Task {
+                defer { busy = false }
+                await scan(pages)
+            }
+        case .failure(let failure):
+            if let scanError = failure as? PlanningScanError, case .tooManyPages = scanError {
+                error = "Scanne jusqu’à 12 pages à la fois, puis ajoute le reste séparément."
+            } else {
+                error = "Le scan a échoué. Essaie une photo ou la saisie manuelle."
+            }
+        case nil:
+            break
+        }
+    }
+
+    private func scan(_ images: [Data]) async {
         do {
             let result = try await PlanningOCR.read(images)
-            review = result.shifts.isEmpty ? ScanReview(shifts: [ShiftLine()], unresolved: result.unresolved) : result
+            if result.shifts.isEmpty {
+                guard !result.unresolved.isEmpty else {
+                    error = "Aucun texte repéré. Reprends la photo ou ajoute le créneau à la main."
+                    return
+                }
+                review = ScanReview(shifts: [ShiftLine()], unresolved: result.unresolved)
+            } else {
+                review = result
+                recognizedFeedback += 1
+            }
         } catch {
             self.error = "Impossible de lire ce document. Tu peux toujours saisir le planning à la main."
-            throw error
         }
     }
     private func load() {
@@ -275,6 +327,7 @@ struct PlanningEditor: View {
         do {
             if !fixture { try CarnetDisk.save(PlanningFile(shifts: list, history: log, changes: updatedChanges), "planning") }
             shifts = list; history = log; changes = updatedChanges
+            savedFeedback += 1
             return true
         } catch { self.error = "L’enregistrement a échoué. Le brouillon n’a pas été fermé."; return false }
     }
@@ -353,7 +406,23 @@ private struct PlanningCamera: UIViewControllerRepresentable {
         func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { owner.completion(nil) }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) { owner.completion(.failure(error)) }
         func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
-            let pages = (0..<scan.pageCount).compactMap { scan.imageOfPage(at: $0).jpegData(compressionQuality: 0.9) }
+            guard scan.pageCount > 0 else {
+                owner.completion(.failure(PlanningScanError.emptyDocument))
+                return
+            }
+            guard scan.pageCount <= PlanningOCR.maxPages else {
+                owner.completion(.failure(PlanningScanError.tooManyPages))
+                return
+            }
+            var pages: [Data] = []
+            for index in 0..<scan.pageCount {
+                let bytes = autoreleasepool { scan.imageOfPage(at: index).jpegData(compressionQuality: 0.9) }
+                guard let bytes else {
+                    owner.completion(.failure(PlanningScanError.unreadableImage))
+                    return
+                }
+                pages.append(bytes)
+            }
             owner.completion(.success(pages))
         }
     }
