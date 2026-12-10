@@ -194,11 +194,12 @@ private struct RoundEdit: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Enregistrer") {
+                        var update = draft
                         if addVerification {
-                            draft.checkedAt = .now
-                            draft.checkedBy = verifier.trimmingCharacters(in: .whitespaces)
+                            update.checkedAt = .now
+                            update.checkedBy = verifier.trimmingCharacters(in: .whitespacesAndNewlines)
                         }
-                        if save(draft) { dismiss() } else { error = true }
+                        if save(update) { dismiss() } else { error = true }
                     }
                     .disabled([draft.bin, draft.location, draft.area, draft.action, draft.performedBy, draft.loggedBy].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty } || (addVerification && verifier.trimmingCharacters(in: .whitespaces).isEmpty))
                 }
@@ -215,7 +216,12 @@ struct ReportScreen: View {
     @State private var selection: Exported?
     @State private var error = false
     private struct Exported: Identifiable { let id = UUID(); let file: URL }
-    private var filtered: [RoundRow] { RoundReports.filter(rows, start: start, end: end, area: area) }
+    private var dateRangeValid: Bool {
+        Calendar.current.startOfDay(for: start) <= Calendar.current.startOfDay(for: end)
+    }
+    private var filtered: [RoundRow] {
+        dateRangeValid ? RoundReports.filter(rows, start: start, end: end, area: area) : []
+    }
 
     var body: some View {
         Form {
@@ -233,7 +239,11 @@ struct ReportScreen: View {
             } header: {
                 Text("Formats")
             } footer: {
-                Text(filtered.isEmpty ? "Aucune ronde à exporter pour cette sélection." : "\(filtered.count) intervention(s). Aucun envoi automatique.")
+                if dateRangeValid {
+                    Text(filtered.isEmpty ? "Aucune ronde à exporter pour cette sélection." : "\(filtered.count) intervention(s). Aucun envoi automatique.")
+                } else {
+                    Text("La date de début doit précéder ou être égale à la date de fin.")
+                }
             }
             if error { Text("Le fichier n’a pas pu être généré.").foregroundStyle(.red) }
         }
@@ -249,10 +259,17 @@ struct ReportScreen: View {
                 .padding()
                 .navigationTitle("Rapport prêt")
                 .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Fermer") { selection = nil }
+                    }
+                }
             }.presentationDetents([.medium])
         }
     }
     private func create(excel: Bool) {
+        guard !filtered.isEmpty else { return }
+        error = false
         do {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)

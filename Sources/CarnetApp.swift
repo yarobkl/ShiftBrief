@@ -247,7 +247,11 @@ struct Workbench: View {
                     } label: { truckRow(truck) }
                     .buttonStyle(.plain)
                 }
-                if trucks.allSatisfy({ $0.arrived != nil }) {
+                if localReadFailed {
+                    Text("Les livraisons ne sont pas disponibles.").foregroundStyle(.secondary)
+                } else if trucks.isEmpty {
+                    Text("Aucun camion enregistré.").foregroundStyle(.secondary)
+                } else if trucks.allSatisfy({ $0.arrived != nil }) {
                     Text("Toutes les arrivées sont confirmées.").foregroundStyle(.secondary)
                 }
             }
@@ -260,6 +264,7 @@ struct Workbench: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Ajouter un camion", systemImage: "plus") { addTruck = true }
+                    .disabled(localReadFailed)
             }
         }
         .sheet(isPresented: $addTruck) {
