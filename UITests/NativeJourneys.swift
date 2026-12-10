@@ -57,7 +57,10 @@ extension NativeJourneys {
         let addTruck = app.navigationBars["Camion attendu"].buttons["Ajouter"]
         XCTAssertTrue(addTruck.waitForExistence(timeout: 8))
         XCTAssertFalse(addTruck.isEnabled)
-        fill("Libellé, ex. C1", "C7 QA", app)
+        let label = app.textFields["Libellé, ex. C1"]
+        guard label.waitForExistence(timeout: 10) else { return XCTFail("Le libellé du camion est absent.") }
+        guard enterTruckLabel("C7 QA", in: label, app: app) else { return }
+        guard addTruck.isEnabled else { return XCTFail("Le camion saisi ne peut pas être enregistré.") }
         addTruck.tap()
         let truck = app.buttons["truck-arrival-C7 QA"]
         guard truck.waitForExistence(timeout: 10) else { return XCTFail("Camion à confirmer absent des livraisons.") }
@@ -196,6 +199,24 @@ extension NativeJourneys {
         XCTAssertTrue(button.waitForExistence(timeout: 8))
         button.tap()
         XCTAssertTrue(app.navigationBars["Équipe"].waitForExistence(timeout: 8))
+    }
+
+    @MainActor
+    private func enterTruckLabel(_ text: String, in field: XCUIElement, app: XCUIApplication) -> Bool {
+        let keyboard = app.keyboards.firstMatch
+        // Tap the editable text, not the midpoint of the full-width SwiftUI row.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.13, dy: 0.5)).tap()
+        if !keyboard.waitForExistence(timeout: 4) {
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.07, dy: 0.5)).tap()
+        }
+        guard keyboard.waitForExistence(timeout: 7) else {
+            XCTFail("Le clavier n’est pas apparu après le toucher du libellé.")
+            return false
+        }
+        app.typeText(text)
+        let entered = field.value as? String == text
+        XCTAssertTrue(entered, "Le libellé saisi doit être visible avant l’enregistrement.")
+        return entered
     }
 
     @MainActor
