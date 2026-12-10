@@ -347,9 +347,21 @@ struct ArrivalSheet: View {
                 }
                 Section("Rayons concernés") {
                     ForEach(choices, id: \.self) { item in
-                        Toggle(item, isOn: Binding(get: { departments.contains(item) }, set: { on in
-                            if on { departments.insert(item) } else { departments.remove(item) }
-                        }))
+                        Button {
+                            if !departments.insert(item).inserted { departments.remove(item) }
+                        } label: {
+                            HStack {
+                                Text(item).foregroundStyle(.primary)
+                                Spacer()
+                                if departments.contains(item) {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(departments.contains(item) ? .isSelected : [])
+                        .accessibilityIdentifier("arrival-department-\(item)")
                     }
                 }
                 if error { Text("Enregistrement impossible.").foregroundStyle(.red) }

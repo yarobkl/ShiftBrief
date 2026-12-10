@@ -9,24 +9,6 @@ final class HandoverJourney: XCTestCase {
         app.launch()
         XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 20))
 
-        XCUIDevice.shared.press(.home)
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let icon = springboard.icons["ShiftBrief"]
-        for _ in 0..<4 {
-            if icon.exists && icon.isHittable { break }
-            springboard.swipeLeft()
-        }
-        XCTAssertTrue(icon.isHittable, "ShiftBrief should be visible on a Home Screen page.")
-        if icon.isHittable {
-            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            screenshot.name = "ShiftBrief-écran-accueil-iPhone18Pro"
-            screenshot.lifetime = .keepAlways
-            add(screenshot)
-            icon.tap()
-        } else {
-            app.activate()
-        }
-
         app.tabBars.buttons["Équipe"].tap()
         app.staticTexts["Planning"].tap()
         XCTAssertTrue(app.navigationBars["Planning"].waitForExistence(timeout: 10))

@@ -72,11 +72,14 @@ extension NativeJourneys {
             author.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
         }
         fill("Validé par", "Lina QA", app)
-        let bof = app.switches["BOF"]
+        let bof = app.buttons["arrival-department-BOF"]
         if !bof.isHittable { app.swipeUp() }
         XCTAssertTrue(bof.waitForExistence(timeout: 8))
         bof.tap()
-        XCTAssertTrue(confirm.isEnabled)
+        let ready = XCTNSPredicateExpectation(predicate: NSPredicate(format: "enabled == true"), object: confirm)
+        guard XCTWaiter.wait(for: [ready], timeout: 8) == .completed else {
+            return XCTFail("La validation est restée désactivée après saisie et sélection du rayon.")
+        }
         confirm.tap()
         let confirmation = app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH %@", "Validé par Lina QA")).firstMatch
         XCTAssertTrue(confirmation.waitForExistence(timeout: 8))
