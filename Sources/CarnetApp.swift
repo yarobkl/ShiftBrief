@@ -27,7 +27,76 @@ private let carnetAccent = Color(uiColor: UIColor { traits in
 @main
 struct CarnetApp: App {
     var body: some Scene {
-        WindowGroup { Workbench().tint(carnetAccent).environment(\.locale, Locale(identifier: "fr_FR")) }
+        WindowGroup { ShiftBriefLaunch().tint(carnetAccent).environment(\.locale, Locale(identifier: "fr_FR")) }
+    }
+}
+
+/// Plays once per window launch, over the live home screen. Never waits for network or storage.
+private struct ShiftBriefLaunch: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var entered = false
+    @State private var revealingHome = false
+    @State private var finished = false
+
+    var body: some View {
+        Workbench()
+            .overlay {
+                if !finished && !reduceMotion {
+                    launchArtwork
+                        .opacity(revealingHome ? 0 : 1)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .task {
+                guard !finished else { return }
+                guard !reduceMotion else { finished = true; return }
+                do {
+                    try await Task.sleep(for: .milliseconds(55))
+                    withAnimation(.easeOut(duration: 0.26)) { entered = true }
+                    try await Task.sleep(for: .milliseconds(350))
+                    withAnimation(.easeInOut(duration: 0.28)) { revealingHome = true }
+                    try await Task.sleep(for: .milliseconds(295))
+                    finished = true
+                } catch {
+                    // Ignore cancellation when the window is removed.
+                }
+            }
+    }
+
+    private var launchArtwork: some View {
+        ZStack {
+            // Use the system grouped background in both appearances.
+            Color(uiColor: .systemGroupedBackground)
+                .ignoresSafeArea()
+
+            VStack(spacing: 16) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .fill(Color(red: 0.02, green: 0.24, blue: 0.26))
+                    RoundedRectangle(cornerRadius: 25, style: .continuous)
+                        .strokeBorder(.white.opacity(0.13), lineWidth: 1)
+                    Text(verbatim: "SB")
+                        .font(.system(size: 36, weight: .semibold))
+                        .tracking(-1.5)
+                        .foregroundStyle(Color(red: 0.78, green: 0.94, blue: 0.87))
+                }
+                .frame(width: 92, height: 92)
+                .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.13),
+                        radius: 16, x: 0, y: 7)
+                .scaleEffect(revealingHome ? 1.05 : (entered ? 1 : 0.9))
+                .opacity(entered ? 1 : 0.7)
+
+                Text(verbatim: "ShiftBrief")
+                    .font(.title2.weight(.semibold))
+                    .tracking(-0.4)
+                    .foregroundStyle(.primary)
+                    .offset(y: entered ? 0 : 5)
+                    .opacity(entered ? 1 : 0)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

@@ -1,4 +1,4 @@
-name: ShiftBrief - vidéo du test Réunions
+name: ShiftBrief - vidéo ouverture
 on:
   push:
     branches: [qa/reunions-20261222]
@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Compiler et tester sur iPhone simulé
+      - name: Compiler, filmer l’ouverture et tester l’accueil
         run: |
           set -euo pipefail
           mkdir -p Validation
@@ -32,33 +32,35 @@ jobs:
           )"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
-          xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests/NativeJourneys/testOpenMeetingEditorFromTodayAndTeam CODE_SIGNING_ALLOWED=NO build-for-testing | tee Validation/build.log
+          xcrun simctl ui "$UDID" appearance light
           xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100 || true
-          xcrun simctl io "$UDID" recordVideo --codec=h264 --force Validation/ShiftBrief-Reunions.mp4 >Validation/recording.log 2>&1 &
+          xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests/NativeJourneys/testOpenMeetingEditorFromTodayAndTeam CODE_SIGNING_ALLOWED=NO build-for-testing | tee Validation/build.log
+          APP="$(find .build/Build/Products -maxdepth 2 -name '*.app' -not -name '*Runner.app' -print -quit)"
+          test -n "$APP"
+          BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$APP/Info.plist")"
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl terminate "$UDID" "$BUNDLE" || true
+          xcrun simctl io "$UDID" recordVideo --codec=h264 --force Validation/ShiftBrief-Ouverture.mp4 >Validation/recording.log 2>&1 &
           RECORDER=$!
           stop_recording() {
             kill -INT "$RECORDER" 2>/dev/null || true
             wait "$RECORDER" || true
           }
           trap stop_recording EXIT
-          sleep 2
-          kill -0 "$RECORDER"
-          xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests/NativeJourneys/testOpenMeetingEditorFromTodayAndTeam -resultBundlePath Validation/ShiftBrief.xcresult CODE_SIGNING_ALLOWED=NO test-without-building | tee Validation/tests.log
           sleep 1
+          kill -0 "$RECORDER"
+          xcrun simctl launch "$UDID" "$BUNDLE" | tee Validation/launch.log
+          sleep 3
           stop_recording
           trap - EXIT
-          test -s Validation/ShiftBrief-Reunions.mp4
-      - name: Extraire les captures du test
-        if: always()
-        run: |
-          if [[ -d Validation/ShiftBrief.xcresult ]]; then
-            mkdir -p Validation/captures
-            xcrun xcresulttool export attachments --path Validation/ShiftBrief.xcresult --output-path Validation/captures
-          fi
+          test -s Validation/ShiftBrief-Ouverture.mp4
+          xcrun simctl io "$UDID" screenshot Validation/ShiftBrief-Accueil.png
+          xcrun simctl terminate "$UDID" "$BUNDLE"
+          xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetUITests/NativeJourneys/testOpenMeetingEditorFromTodayAndTeam -resultBundlePath Validation/ShiftBrief.xcresult CODE_SIGNING_ALLOWED=NO test-without-building | tee Validation/tests.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ShiftBrief-Reunions-Video
+          name: ShiftBrief-Ouverture-Video
           path: Validation/
           if-no-files-found: warn
           retention-days: 7
