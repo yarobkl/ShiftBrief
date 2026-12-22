@@ -114,7 +114,7 @@ struct MeetingsView: View {
                 if openComposer { editor = MeetingReport() }
             } catch {
                 blocked = true
-                error = "Lecture impossible. Les comptes rendus existants sont conservés."
+                self.error = "Lecture impossible. Les comptes rendus existants sont conservés."
             }
         }
         .sheet(item: $editor) { draft in
