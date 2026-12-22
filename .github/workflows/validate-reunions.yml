@@ -1,0 +1,52 @@
+name: ShiftBrief - validation Réunions
+on:
+  push:
+    branches: [qa/reunions-20261222]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler et tester sur iPhone simulé
+        run: |
+          set -euo pipefail
+          mkdir -p Validation
+          if [[ -d /Applications/Xcode_26.5.app ]]; then
+            export DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer
+          fi
+          xcodebuild -version | tee Validation/xcode.txt
+          xcrun simctl list devices available -j > Validation/devices.json
+          UDID="$(python3 - <<'PY'
+          import json, re
+          data = json.load(open("Validation/devices.json"))["devices"]
+          for model in ["iPhone 18 Pro", "iPhone 17 Pro", "iPhone 17"]:
+              for key in sorted(data,key=lambda x:tuple(map(int,re.findall(r'\d+',x))),reverse=True):
+                  if "SimRuntime.iOS-26" in key or "SimRuntime.iOS-27" in key:
+                      for device in data[key]:
+                          if device["name"] == model:
+                              print(device["udid"])
+                              raise SystemExit(0)
+          raise SystemExit("Pas de simulateur iPhone iOS 26+ compatible")
+          PY
+          )"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcodebuild -project ShiftBrief.xcodeproj -scheme ShiftBrief -destination "id=$UDID" -derivedDataPath .build -parallel-testing-enabled NO -only-testing:CarnetTests -only-testing:CarnetUITests/NativeJourneys/testOpenMeetingEditorFromTodayAndTeam -resultBundlePath Validation/ShiftBrief.xcresult CODE_SIGNING_ALLOWED=NO test | tee Validation/tests.log
+      - name: Extraire les captures du test
+        if: always()
+        run: |
+          if [[ -d Validation/ShiftBrief.xcresult ]]; then
+            mkdir -p Validation/captures
+            xcrun xcresulttool export attachments --path Validation/ShiftBrief.xcresult --output-path Validation/captures
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ShiftBrief-Reunions-Validation
+          path: Validation/
+          if-no-files-found: warn
+          retention-days: 7

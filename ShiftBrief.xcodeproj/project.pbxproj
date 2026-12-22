@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		12255EBC044C3B6C0E8FE031 /* LocalPlanning.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54350F5A4935119F3BA1CD0F /* LocalPlanning.swift */; };
+		9AE521D05444EBFEA8AC4890 /* MeetingReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AE521D05444EBFEA8AC4891 /* MeetingReports.swift */; };
 		1BB5A876E98BDD93638C0433 /* RoundReports.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC03A57DCE67534F93FB093B /* RoundReports.swift */; };
 		5306438965A88648E4F7C95C /* HandoverJourney.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEC80976568A218D85E03071 /* HandoverJourney.swift */; };
 		6EF52A11B223E8B06CE5731A /* CarnetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8318F66C8709D7D2D4FC4165 /* CarnetApp.swift */; };
@@ -43,6 +44,7 @@
 		42E3CD3EA0AAA7D5C72A7E92 /* PlanningTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanningTests.swift; sourceTree = "<group>"; };
 		4AAE45A55F78646A42FD7CAB /* Notebook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notebook.swift; sourceTree = "<group>"; };
 		54350F5A4935119F3BA1CD0F /* LocalPlanning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalPlanning.swift; sourceTree = "<group>"; };
+		9AE521D05444EBFEA8AC4891 /* MeetingReports.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingReports.swift; sourceTree = "<group>"; };
 		5E53E1D7710976B9EDD889B2 /* HandoverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoverTests.swift; sourceTree = "<group>"; };
 		8100BCB25BD3E980E1DA05E7 /* Operations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Operations.swift; sourceTree = "<group>"; };
 		8318F66C8709D7D2D4FC4165 /* CarnetApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarnetApp.swift; sourceTree = "<group>"; };
@@ -72,6 +74,7 @@
 				8318F66C8709D7D2D4FC4165 /* CarnetApp.swift */,
 				2A9B81BE79368A3F04C672A7 /* HandoverBrief.swift */,
 				54350F5A4935119F3BA1CD0F /* LocalPlanning.swift */,
+				9AE521D05444EBFEA8AC4891 /* MeetingReports.swift */,
 				4AAE45A55F78646A42FD7CAB /* Notebook.swift */,
 				8100BCB25BD3E980E1DA05E7 /* Operations.swift */,
 				CC03A57DCE67534F93FB093B /* RoundReports.swift */,
@@ -227,6 +230,7 @@
 				6EF52A11B223E8B06CE5731A /* CarnetApp.swift in Sources */,
 				EA2D7C9D8BB068F06A87760E /* HandoverBrief.swift in Sources */,
 				12255EBC044C3B6C0E8FE031 /* LocalPlanning.swift in Sources */,
+				9AE521D05444EBFEA8AC4890 /* MeetingReports.swift in Sources */,
 				F1DE5CCE8CD1E036AB0805B3 /* Notebook.swift in Sources */,
 				82271434E4999B06660A13CC /* Operations.swift in Sources */,
 				1BB5A876E98BDD93638C0433 /* RoundReports.swift in Sources */,

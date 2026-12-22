@@ -338,7 +338,7 @@ private struct ShiftReviewScreen: View {
     }
 }
 
-private struct PlanningCamera: UIViewControllerRepresentable {
+struct PlanningCamera: UIViewControllerRepresentable {
     var completion: (Result<[Data], Error>?) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(owner: self) }
     func makeUIViewController(context: Context) -> VNDocumentCameraViewController {

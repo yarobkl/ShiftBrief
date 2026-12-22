@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 enum Screen: String, Hashable {
-    case team, planning, deliveries, rounds, export, dates, events, notebook
+    case team, planning, deliveries, rounds, export, dates, events, notebook, meetings, newMeeting
 }
 enum WorkTab: Hashable { case today, team, notebook }
 
@@ -46,6 +46,7 @@ struct Workbench: View {
     @State private var todaysAgenda: [AgendaEntry] = []
     @State private var todaysPlanning: [ShiftLine] = []
     @State private var updates: [String] = []
+    @State private var meetingActions: [MeetingPoint] = []
 
     private func refresh() {
         guard !fixture else {
@@ -62,6 +63,8 @@ struct Workbench: View {
             localReadFailed = false
         } catch { localReadFailed = true; deliveryFailure = "Le fichier des livraisons ne peut pas être lu." }
         todaysAgenda = (try? CarnetDisk.load([AgendaEntry].self, "events")) ?? []
+        let meetings = (try? CarnetDisk.load([MeetingReport].self, "meetings")) ?? []
+        meetingActions = MeetingReport.published(meetings, kinds: [.action]).filter { !$0.done }
         let planning = try? CarnetDisk.load(PlanningEditor.PlanningFile.self, "planning")
         todaysPlanning = planning?.shifts ?? []
         updates = planning?.history ?? []
@@ -176,6 +179,13 @@ struct Workbench: View {
                     if cover.isEmpty { Text("Aucun créneau à couvrir aujourd’hui.").foregroundStyle(.secondary) }
                 }
             }
+            if !meetingActions.isEmpty {
+                Section("Suites de réunion") {
+                    ForEach(meetingActions) { point in
+                        NavigationLink(value: Screen.meetings) { MeetingPointRow(point: point) }
+                    }
+                }
+            }
             Section("Livraisons") {
                 if trucks.isEmpty { Text("Aucune livraison enregistrée.").foregroundStyle(.secondary) }
                 ForEach(trucks.filter { fixture || Calendar.current.isDateInToday($0.expected) }) { truck in
@@ -196,6 +206,9 @@ struct Workbench: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Activité", systemImage: "bell") { showActivity = true }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Compte rendu", systemImage: "plus") { todayPath.append(.newMeeting) }
+            }
         }
     }
 
@@ -208,6 +221,7 @@ struct Workbench: View {
                 destinationRow(.planning, "Planning", "Affectations et changements", "calendar")
                 destinationRow(.dates, "Dates clés", "Échéances et responsables", "clock")
                 destinationRow(.events, "Événements", "Agenda de la halle", "calendar.badge.clock")
+                destinationRow(.meetings, "Réunions", "Comptes rendus et décisions", "text.document")
             }
             Section("Terrain") {
                 destinationRow(.rounds, "Rondes terrain", "Contrôles, nettoyage et vérifications", "checklist")
@@ -232,6 +246,8 @@ struct Workbench: View {
         case .dates: dates
         case .events: events
         case .notebook: notebook
+        case .meetings: MeetingsView(fixture: fixture)
+        case .newMeeting: MeetingsView(fixture: fixture, openComposer: true)
         }
     }
 

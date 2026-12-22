@@ -43,3 +43,26 @@ final class NativeJourneys: XCTestCase {
         XCTAssertTrue(app.staticTexts["Faire le point terrain"].waitForExistence(timeout: 5))
     }
 }
+
+extension NativeJourneys {
+    @MainActor
+    func testOpenMeetingEditorFromTodayAndTeam() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CARNET_UI_TEST_DATA"] = UUID().uuidString
+        app.launch()
+        let today = app.navigationBars["Aujourd’hui"]
+        XCTAssertTrue(today.waitForExistence(timeout: 10))
+        today.buttons["Compte rendu"].tap()
+        let editor = app.navigationBars["Compte rendu"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 7))
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "ShiftBrief - Compte rendu"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        editor.buttons["Annuler"].tap()
+        app.tabBars.buttons["Équipe"].tap()
+        XCTAssertTrue(app.staticTexts["Planning"].waitForExistence(timeout: 5))
+        app.staticTexts["Réunions"].tap()
+        XCTAssertTrue(app.navigationBars["Réunions"].waitForExistence(timeout: 5))
+    }
+}

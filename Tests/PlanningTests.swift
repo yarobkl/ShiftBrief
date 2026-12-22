@@ -56,3 +56,30 @@ extension PlanningTests {
         XCTAssertEqual(String(decoding: RoundReports.pdf([row]).prefix(4), as: UTF8.self), "%PDF")
     }
 }
+
+extension PlanningTests {
+    func testMeetingProposalsRemainDraftAndSeparate() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let anchor = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 22)))
+        let source = """
+        Opération Heineken le 20 janvier
+        Inventaires avant le 23 janvier
+        Valider le circuit
+        Les Essentiels restent permanents
+        Objectif de CA fictif : 45 000 €
+        """
+        var report = MeetingReport(points: MeetingReport.propose(source, reference: anchor))
+        XCTAssertEqual(report.points.map(\.kind), [.event, .deadline, .action, .decision])
+        XCTAssertTrue(report.points.allSatisfy { !$0.approved && $0.owner.isEmpty })
+        let date = try XCTUnwrap(report.points.first?.date)
+        XCTAssertEqual(calendar.component(.year, from: date), 2027)
+        XCTAssertEqual(calendar.component(.day, from: date), 20)
+        XCTAssertTrue(MeetingReport.published([report], kinds: [.event, .deadline, .action]).isEmpty)
+        report.points[1].approved = true
+        XCTAssertEqual(MeetingReport.published([report], kinds: [.deadline]).map(\.id), [report.points[1].id])
+        XCTAssertTrue(MeetingReport.published([report], kinds: [.event]).isEmpty)
+        XCTAssertFalse(report.points.contains { $0.text.contains("45 000") })
+        XCTAssertTrue(MeetingReport.isOperationalText("Préparer 5 références avant le 23 janvier"))
+        XCTAssertNil(MeetingReport.propose("Point le 31 février", reference: anchor).first?.date)
+    }
+}

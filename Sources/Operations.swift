@@ -11,6 +11,7 @@ struct AgendaScreen: View {
     var isEvent: Bool
     var fixture: Bool
     @State private var entries: [AgendaEntry] = []
+    @State private var meetingPoints: [MeetingPoint] = []
     @State private var draft: AgendaEntry?
     @State private var error: String?
     @State private var blocked = false
@@ -33,6 +34,11 @@ struct AgendaScreen: View {
                     }.buttonStyle(.plain)
                 }
             }
+            if !meetingPoints.isEmpty {
+                Section("Issu des réunions") {
+                    ForEach(meetingPoints) { MeetingPointRow(point: $0) }
+                }
+            }
             if let error { Text(error).foregroundStyle(.red) }
         }
         .navigationTitle(title)
@@ -49,6 +55,12 @@ struct AgendaScreen: View {
                     AgendaEntry(title: isEvent ? "Installation du meuble festif" : "Confirmer le planning des fêtes", whereText: isEvent ? "Entrée" : "", owner: "Lina")
                 ] : [])
             } catch { blocked = true; self.error = "Lecture impossible. Les informations existantes sont conservées." }
+        }
+        .onAppear {
+            guard !fixture else { return }
+            let reports = (try? CarnetDisk.load([MeetingReport].self, "meetings")) ?? []
+            meetingPoints = MeetingReport.published(reports, kinds: [isEvent ? .event : .deadline])
+                .filter { $0.date != nil }.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
         }
         .sheet(item: $draft) { entry in
             AgendaEdit(draft: entry, isEvent: isEvent) { updated in
