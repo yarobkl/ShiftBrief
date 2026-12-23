@@ -9,6 +9,15 @@ struct CatalogArticle: Codable, Equatable, Identifiable {
     let barcode: String
     let confirmation: String
     var id: String { [title, reference, family, barcode].joined(separator: "|") }
+    enum Provenance: Equatable { case confirmedLabel, unverified }
+    var provenance: Provenance {
+        // Exact explicit confirmation, not a substring, checksum, or generated digit pattern.
+        confirmation == "Confirmé par l’étiquette" ? .confirmedLabel : .unverified
+    }
+    func modulesForScan(labelVerifiedLocally: Bool = false) -> [Bool]? {
+        guard provenance == .confirmedLabel || labelVerifiedLocally else { return nil }
+        return EAN8.modules(barcode)
+    }
 }
 struct CatalogSnapshot: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -28,6 +37,19 @@ struct CatalogSnapshot: Codable, Identifiable, Equatable {
         // Keep distinct variants, including shared PLUs; only exact duplicates are invalid.
         guard Set(rows.map(\.id)).count == rows.count else { throw TeamError.invalidGroup }
         return rows
+    }
+    struct Difference: Equatable {
+        let added: Int
+        let removed: Int
+        let revised: Int
+        var identical: Bool { added == 0 && removed == 0 && revised == 0 }
+    }
+    func difference(from previous: CatalogSnapshot?) -> Difference {
+        let old = Dictionary((previous?.articles ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let new = Dictionary(articles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return Difference(added: new.keys.filter { old[$0] == nil }.count,
+                          removed: old.keys.filter { new[$0] == nil }.count,
+                          revised: new.keys.filter { old[$0] != nil && old[$0] != new[$0] }.count)
     }
     var isShareable: Bool {
         !articles.isEmpty && articles.count <= 2_500 &&
@@ -70,7 +92,7 @@ struct PrivateCatalogView: View {
         List {
             Section {
                 if let snapshot = current?.1 {
-                    LabeledContent("Dernière mise à jour", value: snapshot.checkedAt.formatted(date: .abbreviated, time: .shortened))
+                    LabeledContent("Dernier import", value: snapshot.checkedAt.formatted(date: .abbreviated, time: .shortened))
                     Text("\(snapshot.articles.count) fiches · consultation privée").font(.caption).foregroundStyle(.secondary)
                 } else { Text("Aucun catalogue partagé dans cet espace.") }
                 if reference.owned && cloud.writable {
@@ -107,7 +129,10 @@ struct PrivateCatalogView: View {
                 defer { if accessible { url.stopAccessingSecurityScopedResource() } }
                 let text = try String(contentsOf: url, encoding: .utf8)
                 var value = CatalogSnapshot(articles: try CatalogSnapshot.parseTSV(text))
-                if let current { value.id = current.1.id }
+                if let current {
+                    value.id = current.1.id
+                    guard !value.difference(from: current.1).identical else { error = "Ce catalogue est déjà importé à l’identique. Aucune modification."; return }
+                }
                 pending = value
             } catch { self.error = "Le fichier ne correspond pas au format attendu. Aucun article modifié." }
         }
@@ -119,18 +144,23 @@ struct PrivateCatalogView: View {
                 }
             }
             Button("Annuler", role: .cancel) {}
-        } message: { _ in Text("Confirmez que vous avez le droit de partager ce catalogue avec les membres de cet espace. Le catalogue source n'est jamais modifié.") }
+        } message: { snapshot in
+            let delta = snapshot.difference(from:current?.1)
+            Text("\(delta.added) nouvelles fiches ou variantes, \(delta.removed) retirées, \(delta.revised) mentions modifiées. L’import remplace la copie privée uniquement. Vérifiez le périmètre et vos droits de partage. Le catalogue source n’est jamais modifié.")
+        }
     }
 }
 private struct CatalogDetail: View {
     let article: CatalogArticle
+    @State private var labelVerified = false
+    @State private var showCheck = false
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 Text(article.title).font(.title2.weight(.semibold))
                 LabeledContent("Référence", value: article.reference).font(.headline)
                 Text(article.family).font(.subheadline).foregroundStyle(.secondary)
-                if let modules = EAN8.modules(article.barcode) {
+                if let modules = article.modulesForScan(labelVerifiedLocally: labelVerified) {
                     VStack(spacing: 10) {
                         Canvas { context, size in
                             let width = size.width / CGFloat(modules.count+14)
@@ -140,12 +170,26 @@ private struct CatalogDetail: View {
                         }.frame(height: 124).accessibilityHidden(true)
                         Text(article.barcode).font(.title.monospacedDigit()).foregroundStyle(.black)
                     }.padding().background(.white, in: RoundedRectangle(cornerRadius: 16)).accessibilityLabel("EAN-8 " + article.barcode)
-                } else { Text(article.barcode).font(.title.monospacedDigit()); Text("Clé EAN non valide. Ne pas scanner : vérifiez la fiche source.").foregroundStyle(.orange) }
+                } else {
+                    Text(article.barcode).font(.title.monospacedDigit())
+                    if EAN8.valid(article.barcode) {
+                        Text("Code à vérifier sur l’étiquette du produit. Le format EAN seul ne confirme pas la référence en caisse.").foregroundStyle(.orange)
+                        Button("Afficher après vérification", systemImage: "barcode") { showCheck = true }.buttonStyle(.bordered)
+                    } else {
+                        Text("Clé EAN non valide. Ne pas scanner : vérifiez la fiche source.").foregroundStyle(.orange)
+                    }
+                }
                 Label(article.confirmation, systemImage: "exclamationmark.triangle")
                     .font(.subheadline).foregroundStyle(.secondary)
                 Button("Copier la référence", systemImage: "doc.on.doc") { UIPasteboard.general.string = article.reference }
                     .buttonStyle(.bordered)
             }.padding()
         }.navigationTitle("Fiche article").navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("Vérifier le code", isPresented:$showCheck, titleVisibility:.visible) {
+            Button("J’ai vérifié le code et la variante") { labelVerified = true }
+            Button("Annuler", role:.cancel) {}
+        } message: {
+            Text("Comparez les huit chiffres avec l’étiquette du produit. L’affichage est temporaire, il ne change ni la source ni le statut partagé.")
+        }
     }
 }

@@ -136,3 +136,31 @@ extension NativeJourneys {
         let codirShot=XCTAttachment(screenshot:app.screenshot());codirShot.name="ShiftBrief - Espace CODIR fictif distinct";codirShot.lifetime = .keepAlways;add(codirShot)
     }
 }
+
+
+extension NativeJourneys {
+    @MainActor
+    func testFixtureCatalogueShowsExactReferencesAndWarning() {
+        let app = XCUIApplication()
+        app.launchArguments += ["--collaboration-fixture"]
+        app.launchEnvironment["CARNET_UI_TEST_DATA"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout:20))
+        app.tabBars.buttons["Équipe"].tap()
+        let link = app.staticTexts["Catalogue"]
+        for _ in 0..<6 {
+            if link.exists && link.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(link.waitForExistence(timeout:5)); XCTAssertTrue(link.isHittable)
+        link.tap()
+        XCTAssertTrue(app.navigationBars["Catalogue"].waitForExistence(timeout:8))
+        let row = app.staticTexts["Produit fictif A"]
+        XCTAssertTrue(row.waitForExistence(timeout:5)); row.tap()
+        XCTAssertTrue(app.navigationBars["Fiche article"].waitForExistence(timeout:8))
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@", "0000123")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["12345670"].exists)
+        XCTAssertTrue(app.buttons["Afficher après vérification"].exists)
+        let image=XCTAttachment(screenshot:app.screenshot()); image.name="ShiftBrief - Fiche catalogue fictive non confirmée"; image.lifetime = .keepAlways; add(image)
+    }
+}

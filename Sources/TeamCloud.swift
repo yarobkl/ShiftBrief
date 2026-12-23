@@ -171,6 +171,14 @@ enum TeamError: LocalizedError {
                 if let item = TeamItem(record:r) { demoRecords[ref.id,default:[:]][r.recordID]=item }
             }
         }
+        // Exclusively synthetic records for the debug fixture; never shipped into a real workspace.
+        if let articles = try? CatalogSnapshot.parseTSV("Produit fictif A\t0000123\tFamille test\t12345670\nProduit fictif B\t0000123\tFamille test\t12345670") {
+            let value = CatalogSnapshot(articles:articles)
+            let r = CKRecord(recordType:"ShiftBriefItem",recordID:CKRecord.ID(recordName:TeamKind.catalogue.recordName(value.id),zoneID:team.zoneID))
+            r["kind"] = TeamKind.catalogue.rawValue as CKRecordValue
+            if let data = try? JSONEncoder().encode(value) { r["payload"] = data as CKRecordValue }
+            if let item = TeamItem(record:r) { demoRecords[team.id,default:[:]][r.recordID]=item }
+        }
         active = team; loadDemo(team)
     }
     private func loadDemo(_ ref: TeamReference) {
