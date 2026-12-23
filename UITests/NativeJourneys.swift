@@ -248,20 +248,30 @@ extension NativeJourneys {
         shot.name = "ShiftBrief - Choix créer ou rejoindre"
         shot.lifetime = .keepAlways; add(shot)
         create.tap()
+        let createNav = app.navigationBars["Créer une équipe"]
+        XCTAssertTrue(createNav.waitForExistence(timeout: 8))
         let field = app.textFields["Nom de l’espace"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        // The compact iPhone lazily instantiates list rows below the fold.
         let submit = app.descendants(matching: .any)["spaces.submitCreate"].firstMatch
         for _ in 0..<4 { if submit.exists { break }; app.swipeUp() }
-        XCTAssertTrue(submit.waitForExistence(timeout: 5), "Le bouton de validation doit être accessible par défilement")
+        XCTAssertTrue(submit.waitForExistence(timeout: 5))
         XCTAssertFalse(submit.isEnabled, "Une création vide ne doit jamais être possible")
-        for _ in 0..<4 { if join.isHittable { break }; app.swipeDown() }
-        XCTAssertTrue(join.isHittable)
+        let createShot = XCTAttachment(screenshot: app.screenshot())
+        createShot.name = "ShiftBrief - Formulaire de création privée"
+        createShot.lifetime = .keepAlways; add(createShot)
+        let back = createNav.buttons.matching(NSPredicate(format: "label == %@ OR label == %@ OR label == %@", "Vos espaces", "Back", "Retour")).firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(app.navigationBars["Vos espaces"].waitForExistence(timeout: 8))
+        XCTAssertTrue(join.waitForExistence(timeout: 5))
         join.tap()
+        XCTAssertTrue(app.navigationBars["Rejoindre une équipe"].waitForExistence(timeout: 8))
         let help = app.descendants(matching: .any)["spaces.joinHelp"].firstMatch
-        for _ in 0..<3 { if help.exists { break }; app.swipeUp() }
         XCTAssertTrue(help.waitForExistence(timeout: 5))
         XCTAssertFalse(field.exists)
+        let joinShot = XCTAttachment(screenshot: app.screenshot())
+        joinShot.name = "ShiftBrief - Accès par invitation privée"
+        joinShot.lifetime = .keepAlways; add(joinShot)
         // No real iCloud creation or invitation is performed in this test.
     }
 }

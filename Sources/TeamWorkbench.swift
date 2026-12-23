@@ -11,11 +11,7 @@ import CloudKit
 struct TeamSetup: View {
     @EnvironmentObject private var cloud: TeamCloud
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var kind = "Équipe métier"
-    @State private var consent = false
-    @State private var showCreate = false
-    @State private var showJoin = false
+
     var body: some View {
         NavigationStack {
             List {
@@ -31,55 +27,26 @@ struct TeamSetup: View {
                     .listRowBackground(HomeTheme.card)
                 }
                 Section {
-                    Button {
-                        showCreate.toggle()
-                        showJoin = false
+                    NavigationLink {
+                        TeamCreateForm(onCreated: { dismiss() })
                     } label: {
                         Label("Créer une équipe", systemImage: "plus.circle.fill")
                             .font(.headline)
+                            .foregroundStyle(HomeTheme.accent)
                             .frame(minHeight: 44)
                     }
                     .accessibilityIdentifier("spaces.create")
                     .disabled(cloud.busy)
-                    Button {
-                        showJoin.toggle()
-                        showCreate = false
+                    NavigationLink {
+                        TeamJoinInstructions()
                     } label: {
                         Label("Rejoindre une équipe", systemImage: "link")
                             .font(.headline)
+                            .foregroundStyle(HomeTheme.accent)
                             .frame(minHeight: 44)
                     }
                     .accessibilityIdentifier("spaces.join")
                     .disabled(cloud.busy)
-                }
-                if showCreate {
-                    Section("Créer un espace") {
-                        Picker("Type", selection: $kind) {
-                            ForEach(["Équipe métier", "CODIR élargi", "Collaboration"], id: \.self) { Text($0) }
-                        }
-                        TextField("Nom de l’espace", text: $name)
-                        Toggle("Je confirme un usage autorisé et sans données confidentielles", isOn: $consent)
-                        Button("Créer le groupe privé", systemImage: "person.2.badge.plus") {
-                            Task {
-                                await cloud.create(kind + " · " + name.trimmingCharacters(in: .whitespaces))
-                                if cloud.ready { dismiss() }
-                            }
-                        }
-                        .accessibilityIdentifier("spaces.submitCreate")
-                        .disabled(cloud.busy || !consent || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-                if showJoin {
-                    Section("Invitation privée") {
-                        Text("Pour rejoindre un groupe, ouvrez son invitation iCloud privée.")
-                            .font(.subheadline)
-                            .accessibilityIdentifier("spaces.joinHelp")
-                        Text("Si vous avez déjà accepté l’invitation, retrouvez-la ci-dessous.")
-                            .font(.footnote).foregroundStyle(.secondary)
-                        Button("Retrouver mes invitations iCloud", systemImage: "arrow.clockwise") {
-                            Task { await cloud.discover() }
-                        }.disabled(cloud.busy)
-                    }
                 }
                 Section("Mes espaces") {
                     Button("Sur cet iPhone", systemImage: "iphone") { cloud.activate(nil); dismiss() }
@@ -90,11 +57,9 @@ struct TeamSetup: View {
                             Label(ref.title ?? (ref.owned ? "Mon groupe" : "Groupe invité"), systemImage: "person.2")
                         }.disabled(cloud.busy)
                     }
-                    if !showJoin {
-                        Button("Retrouver mes invitations iCloud", systemImage: "arrow.clockwise") {
-                            Task { await cloud.discover() }
-                        }.disabled(cloud.busy)
-                    }
+                    Button("Retrouver mes invitations iCloud", systemImage: "arrow.clockwise") {
+                        Task { await cloud.discover() }
+                    }.disabled(cloud.busy)
                 }
                 if cloud.busy { ProgressView("Connexion iCloud…") }
                 if let error = cloud.error { Text(error).font(.footnote).foregroundStyle(.red) }
@@ -103,6 +68,81 @@ struct TeamSetup: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { dismiss() } } }
         }
         .interactiveDismissDisabled(cloud.busy)
+    }
+}
+
+/// A dedicated screen avoids moving the invitation action while the manager fills a form.
+private struct TeamCreateForm: View {
+    @EnvironmentObject private var cloud: TeamCloud
+    @State private var name = ""
+    @State private var kind = "Équipe métier"
+    @State private var consent = false
+    let onCreated: () -> Void
+    private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var title: String { kind + " · " + trimmedName }
+    private var canCreate: Bool { !cloud.busy && consent && !trimmedName.isEmpty && title.count <= 80 }
+
+    var body: some View {
+        Form {
+            Section("Votre espace") {
+                Picker("Type", selection: $kind) {
+                    ForEach(["Équipe métier", "CODIR élargi", "Collaboration"], id: \.self) { Text($0) }
+                }
+                TextField("Nom de l’espace", text: $name)
+                    .textContentType(.organizationName)
+                if title.count > 80 { Text("Le nom est trop long.").font(.footnote).foregroundStyle(.red) }
+            }
+            Section {
+                Toggle("Je confirme un usage autorisé et sans données confidentielles", isOn: $consent)
+                Button("Créer le groupe privé", systemImage: "person.2.badge.plus") {
+                    guard canCreate else { return }
+                    let previousID = cloud.active?.id
+                    Task {
+                        await cloud.create(title)
+                        if cloud.ready && cloud.error == nil && cloud.active?.id != previousID { onCreated() }
+                    }
+                }
+                .accessibilityIdentifier("spaces.submitCreate")
+                .disabled(!canCreate)
+            } footer: {
+                Text("Le groupe est privé. Vous pourrez ensuite inviter les managers autorisés.")
+            }
+            if cloud.busy { ProgressView("Connexion iCloud…") }
+            if let error = cloud.error { Text(error).font(.footnote).foregroundStyle(.red) }
+        }
+        .navigationTitle("Créer une équipe")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(cloud.busy)
+    }
+}
+
+private struct TeamJoinInstructions: View {
+    @EnvironmentObject private var cloud: TeamCloud
+
+    var body: some View {
+        List {
+            Section {
+                Label("Invitation privée iCloud", systemImage: "link")
+                    .font(.headline)
+                    .foregroundStyle(HomeTheme.accent)
+                Text("Pour rejoindre un groupe, ouvrez son invitation iCloud privée.")
+                    .font(.subheadline)
+                    .accessibilityIdentifier("spaces.joinHelp")
+                Text("Après l’acceptation, votre espace apparaîtra dans Vos espaces.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            .listRowBackground(HomeTheme.card)
+            Section {
+                Button("Retrouver mes invitations iCloud", systemImage: "arrow.clockwise") {
+                    Task { await cloud.discover() }
+                }.disabled(cloud.busy)
+                if cloud.busy { ProgressView("Connexion iCloud…") }
+                if let error = cloud.error { Text(error).font(.footnote).foregroundStyle(.red) }
+            }
+        }
+        .navigationTitle("Rejoindre une équipe")
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(cloud.busy)
     }
 }
 
