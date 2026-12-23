@@ -14,6 +14,8 @@ struct TeamSetup: View {
     @State private var name = ""
     @State private var kind = "Équipe métier"
     @State private var consent = false
+    @State private var showCreate = false
+    @State private var showJoin = false
     var body: some View {
         NavigationStack {
             List {
@@ -28,6 +30,55 @@ struct TeamSetup: View {
                     }
                     .listRowBackground(HomeTheme.card)
                 }
+                Section {
+                    Button {
+                        showCreate.toggle()
+                        showJoin = false
+                    } label: {
+                        Label("Créer une équipe", systemImage: "plus.circle.fill")
+                            .font(.headline)
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("spaces.create")
+                    .disabled(cloud.busy)
+                    Button {
+                        showJoin.toggle()
+                        showCreate = false
+                    } label: {
+                        Label("Rejoindre une équipe", systemImage: "link")
+                            .font(.headline)
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("spaces.join")
+                    .disabled(cloud.busy)
+                }
+                if showCreate {
+                    Section("Créer un espace") {
+                        Picker("Type", selection: $kind) {
+                            ForEach(["Équipe métier", "CODIR élargi", "Collaboration"], id: \.self) { Text($0) }
+                        }
+                        TextField("Nom de l’espace", text: $name)
+                        Toggle("Je confirme un usage autorisé et sans données confidentielles", isOn: $consent)
+                        Button("Créer le groupe privé", systemImage: "person.2.badge.plus") {
+                            Task {
+                                await cloud.create(kind + " · " + name.trimmingCharacters(in: .whitespaces))
+                                if cloud.ready { dismiss() }
+                            }
+                        }.disabled(cloud.busy || !consent || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                if showJoin {
+                    Section("Invitation privée") {
+                        Text("Pour rejoindre un groupe, ouvrez son invitation iCloud privée.")
+                            .font(.subheadline)
+                            .accessibilityIdentifier("spaces.joinHelp")
+                        Text("Si vous avez déjà accepté l’invitation, retrouvez-la ci-dessous.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Button("Retrouver mes invitations iCloud", systemImage: "arrow.clockwise") {
+                            Task { await cloud.discover() }
+                        }.disabled(cloud.busy)
+                    }
+                }
                 Section("Mes espaces") {
                     Button("Sur cet iPhone", systemImage: "iphone") { cloud.activate(nil); dismiss() }
                     ForEach(cloud.known) { ref in
@@ -37,23 +88,11 @@ struct TeamSetup: View {
                             Label(ref.title ?? (ref.owned ? "Mon groupe" : "Groupe invité"), systemImage: "person.2")
                         }.disabled(cloud.busy)
                     }
-                    Button("Retrouver mes invitations iCloud", systemImage: "arrow.clockwise") {
-                        Task { await cloud.discover() }
-                    }.disabled(cloud.busy)
-                    Text("Pour rejoindre un groupe, ouvrez son invitation iCloud privée.").font(.footnote).foregroundStyle(.secondary)
-                }
-                Section("Créer un espace") {
-                    Picker("Type", selection: $kind) {
-                        ForEach(["Équipe métier", "CODIR élargi", "Collaboration"], id: \.self) { Text($0) }
+                    if !showJoin {
+                        Button("Retrouver mes invitations iCloud", systemImage: "arrow.clockwise") {
+                            Task { await cloud.discover() }
+                        }.disabled(cloud.busy)
                     }
-                    TextField("Nom de l’espace", text: $name)
-                    Toggle("Je confirme un usage autorisé et sans données confidentielles", isOn: $consent)
-                    Button("Créer le groupe privé", systemImage: "person.2.badge.plus") {
-                        Task {
-                            await cloud.create(kind + " · " + name.trimmingCharacters(in: .whitespaces))
-                            if cloud.ready { dismiss() }
-                        }
-                    }.disabled(cloud.busy || !consent || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 if cloud.busy { ProgressView("Connexion iCloud…") }
                 if let error = cloud.error { Text(error).font(.footnote).foregroundStyle(.red) }
@@ -213,10 +252,16 @@ struct TeamWorkbench: View {
                         if cloud.ready {
                             Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "fr_FR"))))
                                 .font(.caption.weight(.medium)).foregroundStyle(.primary)
+                            Text(pending.isEmpty ? "Aucune action à traiter" : "\(pending.count) action\(pending.count == 1 ? "" : "s") à traiter")
+                                .font(.headline)
+                            if !awaitingTrucks.isEmpty {
+                                Text("\(awaitingTrucks.count) camion\(awaitingTrucks.count == 1 ? "" : "s") attendu\(awaitingTrucks.count == 1 ? "" : "s")")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                     Spacer(minLength: 0)
-                    HomeIllustration(symbol: "person.2.fill")
+                    HomeIllustration(symbol: "checklist")
                 }
                 .listRowBackground(HomeTheme.card)
                 if cloud.ready {
@@ -224,13 +269,10 @@ struct TeamWorkbench: View {
                         Menu {
                             composeActions
                         } label: {
-                            Label("Ajouter une information", systemImage: "plus.circle.fill")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                            HomeQuickAddLabel()
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.plain)
                         .accessibilityIdentifier("team.today.quickAdd")
-                        .listRowBackground(HomeTheme.card)
                     }
                 }
             }

@@ -157,7 +157,9 @@ extension NativeJourneys {
         let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="ShiftBrief - Relève fictive et action traitée";attachment.lifetime = .keepAlways; add(attachment)
         app.navigationBars.buttons["team.spaces"].tap()
         let codir=app.buttons["CODIR fictif"]
-        XCTAssertTrue(codir.waitForExistence(timeout: 10));codir.tap()
+        XCTAssertTrue(codir.waitForExistence(timeout: 10))
+        for _ in 0..<3 { if codir.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(codir.isHittable); codir.tap()
         XCTAssertTrue(app.staticTexts["CODIR fictif"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Relève fictive"].exists)
         let info = app.staticTexts["Information CODIR fictive"]
@@ -225,5 +227,36 @@ extension NativeJourneys {
         app.buttons["Information"].tap()
         XCTAssertTrue(app.navigationBars["Information"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Équipe fictive"].exists)
+    }
+}
+
+extension NativeJourneys {
+    @MainActor
+    func testSpacesEntryOffersSeparateCreateAndJoin() {
+        let app = XCUIApplication()
+        app.launchArguments += ["--collaboration-fixture"]
+        app.launchEnvironment["CARNET_UI_TEST_DATA"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 20))
+        app.navigationBars.buttons["team.spaces"].tap()
+        let create = app.buttons["spaces.create"]
+        let join = app.buttons["spaces.join"]
+        XCTAssertTrue(create.waitForExistence(timeout: 8))
+        XCTAssertTrue(create.isHittable)
+        XCTAssertTrue(join.isHittable)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "ShiftBrief - Choix créer ou rejoindre"
+        shot.lifetime = .keepAlways; add(shot)
+        create.tap()
+        let field = app.textFields["Nom de l’espace"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Créer le groupe privé"].isEnabled)
+        if !join.isHittable { app.swipeDown() }
+        XCTAssertTrue(join.isHittable)
+        join.tap()
+        let help = app.staticTexts["spaces.joinHelp"]
+        XCTAssertTrue(help.waitForExistence(timeout: 5))
+        XCTAssertFalse(field.exists)
+        // No real iCloud creation or invitation is performed in this test.
     }
 }

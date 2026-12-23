@@ -25,22 +25,28 @@ private func demoTime(_ hour: Int, _ minute: Int) -> Date {
 }
 private let carnetAccent = Color(uiColor: UIColor { traits in
     traits.userInterfaceStyle == .dark
-        ? UIColor(red: 0.48, green: 0.78, blue: 0.91, alpha: 1)
-        : UIColor(red: 0.13, green: 0.32, blue: 0.43, alpha: 1)
+        ? UIColor(red: 0.78, green: 0.66, blue: 0.89, alpha: 1)
+        : UIColor(red: 0.44, green: 0.31, blue: 0.53, alpha: 1)
 })
 
 // Gentle, adaptive color and a small native illustration, shared by the entry screens.
 // The illustration never receives focus or takes space away from an operational action.
 enum HomeTheme {
+    static let accent = carnetAccent
+    static let badge = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.34, green: 0.23, blue: 0.43, alpha: 1)
+            : UIColor(red: 0.44, green: 0.31, blue: 0.53, alpha: 1)
+    })
     static let card = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.10, green: 0.19, blue: 0.23, alpha: 1)
-            : UIColor(red: 0.88, green: 0.94, blue: 0.96, alpha: 1)
+            ? UIColor(red: 0.17, green: 0.13, blue: 0.22, alpha: 1)
+            : UIColor(red: 0.93, green: 0.90, blue: 0.96, alpha: 1)
     })
     static let detail = Color(uiColor: UIColor { traits in
         traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.16, green: 0.26, blue: 0.30, alpha: 1)
-            : UIColor(red: 0.96, green: 0.98, blue: 0.99, alpha: 1)
+            ? UIColor(red: 0.23, green: 0.19, blue: 0.29, alpha: 1)
+            : UIColor(red: 0.97, green: 0.95, blue: 0.98, alpha: 1)
     })
 }
 
@@ -65,7 +71,7 @@ struct HomeIllustration: View {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 19, weight: .semibold))
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, Color.teal)
+                .foregroundStyle(.white, HomeTheme.badge)
                 .padding(3)
                 .background(HomeTheme.card, in: Circle())
                 .offset(x: 2, y: 1)
@@ -79,6 +85,26 @@ struct HomeIllustration: View {
             else { withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { entered = true } }
         }
         .accessibilityHidden(true)
+    }
+}
+
+struct HomeQuickAddLabel: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "plus.circle.fill")
+                .font(.title2)
+                .accessibilityHidden(true)
+            Text("Ajouter une information").font(.headline)
+            Spacer(minLength: 4)
+            Image(systemName: "chevron.right")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(HomeTheme.accent)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -138,13 +164,13 @@ private struct ShiftBriefLaunch: View {
             VStack(spacing: 16) {
                 ZStack {
                     RoundedRectangle(cornerRadius: 25, style: .continuous)
-                        .fill(Color(red: 0.02, green: 0.24, blue: 0.26))
+                        .fill(Color(red: 0.34, green: 0.23, blue: 0.43))
                     RoundedRectangle(cornerRadius: 25, style: .continuous)
                         .strokeBorder(.white.opacity(0.13), lineWidth: 1)
                     Text(verbatim: "SB")
                         .font(.system(size: 36, weight: .semibold))
                         .tracking(-1.5)
-                        .foregroundStyle(Color(red: 0.78, green: 0.94, blue: 0.87))
+                        .foregroundStyle(Color(red: 0.97, green: 0.94, blue: 0.99))
                 }
                 .frame(width: 92, height: 92)
                 .shadow(color: .black.opacity(colorScheme == .dark ? 0.28 : 0.13),
@@ -402,27 +428,25 @@ struct Workbench: View {
                             summaryMetric("Camions attendus", value: waiting.count, icon: "truck.box")
                         }
                     }
-                    Menu {
-                        quickActions
-                    } label: {
-                        Label("Ajouter une information", systemImage: "plus.circle.fill")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityIdentifier("today.quickAdd")
-                    if !fixture {
-                        Button { showTeamSetup = true } label: {
-                            Label("Créer ou rejoindre une équipe", systemImage: "person.2.badge.plus")
-                                .font(.subheadline.weight(.medium))
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityIdentifier("today.joinTeam")
-                    }
                 }
                 .padding(.vertical, 6)
                 .listRowBackground(HomeTheme.card)
+                Menu {
+                    quickActions
+                } label: {
+                    HomeQuickAddLabel()
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("today.quickAdd")
+                if !fixture {
+                    Button { showTeamSetup = true } label: {
+                        Label("Créer ou rejoindre une équipe", systemImage: "person.2.badge.plus")
+                            .font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityIdentifier("today.joinTeam")
+                }
             }
             Section("Actions rapides") {
                 Button { quickCreate = .meeting } label: {
