@@ -135,6 +135,12 @@ enum TeamError: LocalizedError {
     static let containerID = "iCloud.fr.yaroconsulting.shiftbrief"
     private let selectionKey = "ShiftBrief.Team.Active.v1"
     private let savedKey = "ShiftBrief.Team.References.v1"
+    private let pendingCreationKey = "ShiftBrief.Team.PendingCreation.v1"
+    private struct PendingCreation: Codable {
+        let account: String
+        let title: String
+        let zoneName: String
+    }
     @Published private(set) var active: TeamReference?
     @Published private(set) var known: [TeamReference] = []
     @Published private(set) var items: [TeamItem] = []
@@ -200,7 +206,7 @@ enum TeamError: LocalizedError {
         active = defaults.data(forKey: selectionKey).flatMap { try? JSONDecoder().decode(TeamReference.self, from: $0) }
         accountObserver = NotificationCenter.default.addObserver(forName: .CKAccountChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                self?.known = []; self?.subscribedScopes = []; self?.persistKnown(); self?.activate(nil, force: true); await ServiceMode.shared.resetAccount()
+                self?.known = []; self?.subscribedScopes = []; UserDefaults.standard.removeObject(forKey: self?.pendingCreationKey ?? "ShiftBrief.Team.PendingCreation.v1"); self?.persistKnown(); self?.activate(nil, force: true); await ServiceMode.shared.resetAccount()
             }
         }
     }
@@ -236,24 +242,70 @@ enum TeamError: LocalizedError {
         let title = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, title.count <= 80, !busy else { return }
         busy = true; defer { busy = false }; error = nil
+        var stage = "Connexion"
         do {
             try await account()
+            let accountID = try await container.userRecordID()
+            let creationEpoch = epoch
             let db = container.privateCloudDatabase
-            let zone = try await db.save(CKRecordZone(zoneName: "shiftbrief-" + UUID().uuidString.lowercased()))
+            let defaults = UserDefaults.standard
+            let previous = defaults.data(forKey: pendingCreationKey).flatMap {
+                try? JSONDecoder().decode(PendingCreation.self, from: $0)
+            }
+            // Reuse an unfinished zone for the same account and title, including after relaunch.
+            let pending: PendingCreation
+            if let previous, previous.account == accountID.recordName, previous.title == title {
+                pending = previous
+            } else {
+                pending = PendingCreation(account: accountID.recordName, title: title,
+                    zoneName: "shiftbrief-" + UUID().uuidString.lowercased())
+            }
+            defaults.set(try JSONEncoder().encode(pending), forKey: pendingCreationKey)
+            stage = "Espace privé"
+            let zoneID = CKRecordZone.ID(zoneName: pending.zoneName, ownerName: CKCurrentUserDefaultName)
+            let zone: CKRecordZone
+            do { zone = try await db.recordZone(for: zoneID) }
+            catch let failure as CKError where failure.code == .zoneNotFound || failure.code == .unknownItem {
+                zone = try await db.save(CKRecordZone(zoneName: pending.zoneName))
+            }
+            guard zone.capabilities.contains(.zoneWideSharing) else { throw TeamError.invalidGroup }
+            guard epoch == creationEpoch else { throw TeamError.notReady }
             let ref = TeamReference(zone: zone.zoneID, owned: true)
-            let root = CKRecord(recordType: "ShiftBriefTeam", recordID: CKRecord.ID(recordName: "team", zoneID: zone.zoneID))
-            root["title"] = title as CKRecordValue
-            let share = CKShare(recordZoneID: zone.zoneID)
-            share[CKShare.SystemFieldKey.title] = title as CKRecordValue
-            share.publicPermission = .none
-            let result = try await db.modifyRecords(saving: [root, share], deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: true)
-            _ = try result.saveResults[root.recordID]?.get()
-            guard let saved = try result.saveResults[share.recordID]?.get() as? CKShare else { throw TeamError.notReady }
+            let rootID = CKRecord.ID(recordName: "team", zoneID: zone.zoneID)
+            stage = "Enregistrement du groupe"
+            let root: CKRecord
+            do { root = try await db.record(for: rootID) }
+            catch let failure as CKError where failure.code == .unknownItem {
+                let fresh = CKRecord(recordType: "ShiftBriefTeam", recordID: rootID)
+                fresh["title"] = title as CKRecordValue
+                root = try await db.save(fresh)
+            }
+            guard root.recordType == "ShiftBriefTeam", root["title"] as? String == title,
+                  epoch == creationEpoch else { throw TeamError.invalidGroup }
+            // A zone-wide share is a separate record, not a hierarchy rooted at "team".
+            // Separate the writes so a share error cannot mask the result of the root save.
+            stage = "Invitation iCloud"
+            let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: zone.zoneID)
+            let saved: CKShare
+            do {
+                guard let existing = try await db.record(for: shareID) as? CKShare else { throw TeamError.invalidGroup }
+                saved = existing
+            } catch let failure as CKError where failure.code == .unknownItem {
+                let share = CKShare(recordZoneID: zone.zoneID)
+                share[CKShare.SystemFieldKey.title] = title as CKRecordValue
+                share.publicPermission = .none
+                guard let created = try await db.save(share) as? CKShare else { throw TeamError.notReady }
+                saved = created
+            }
+            guard saved.publicPermission == .none, epoch == creationEpoch,
+                  try await container.userRecordID() == accountID, epoch == creationEpoch else { throw TeamError.invalidGroup }
+            defaults.removeObject(forKey: pendingCreationKey)
             busy = false; activate(ref)
             await refresh()
             if ready { invitation = saved }
-        } catch { self.error = message(error) }
+        } catch { self.error = "\(stage) : \(message(error))" }
     }
+
     func accept(_ metadata: CKShare.Metadata) async {
         guard metadata.containerIdentifier == Self.containerID,
               metadata.share.recordID.zoneID.zoneName.hasPrefix("shiftbrief-") else { error = TeamError.invalidGroup.localizedDescription; return }
@@ -280,7 +332,7 @@ enum TeamError: LocalizedError {
             try await account()
             let owned = try await container.privateCloudDatabase.allRecordZones()
             let shared = try await container.sharedCloudDatabase.allRecordZones()
-            for zone in owned where zone.zoneID.zoneName.hasPrefix("shiftbrief-") {
+            for zone in owned where zone.zoneID.zoneName.hasPrefix("shiftbrief-") && zone.share != nil {
                 remember(TeamReference(zone: zone.zoneID, owned: true))
             }
             for zone in shared where zone.zoneID.zoneName.hasPrefix("shiftbrief-") {
@@ -469,7 +521,14 @@ enum TeamError: LocalizedError {
             case .permissionFailure, .zoneNotFound, .unknownItem: return "Accès au groupe indisponible ou retiré."
             case .networkFailure, .networkUnavailable, .serviceUnavailable: return "iCloud inaccessible. Réessayez lorsque la connexion revient."
             case .serverRecordChanged: return TeamError.conflict.localizedDescription
-            default: return "iCloud : \(e.localizedDescription)"
+            case .partialFailure:
+                let nested = (e.userInfo[CKPartialErrorsByItemIDKey] as? [AnyHashable: Error])?.values
+                    .compactMap { $0 as? CKError } ?? []
+                if let cause = nested.first(where: { $0.code != .batchRequestFailed && $0.code != .partialFailure }) {
+                    return message(cause)
+                }
+                return "iCloud : enregistrement incomplet (code \(e.code.rawValue))."
+            default: return "iCloud : \(e.localizedDescription) (code \(e.code.rawValue))."
             }
         }
         return error.localizedDescription
