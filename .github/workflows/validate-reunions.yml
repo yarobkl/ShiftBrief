@@ -1,7 +1,5 @@
 name: ShiftBrief - vidéo ouverture
 on:
-  push:
-    branches: [qa/reunions-20261222]
   workflow_dispatch:
 permissions:
   contents: read

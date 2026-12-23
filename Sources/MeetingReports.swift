@@ -107,11 +107,11 @@ struct MeetingsView: View {
             }
         }
         .onAppear {
-            guard !loaded else { return }
+            let firstAppearance = !loaded
             loaded = true
             do {
                 if !fixture { reports = try CarnetDisk.load([MeetingReport].self, "meetings") ?? [] }
-                if openComposer { editor = MeetingReport() }
+                if openComposer && firstAppearance { editor = MeetingReport() }
             } catch {
                 blocked = true
                 self.error = "Lecture impossible. Les comptes rendus existants sont conservés."
@@ -123,7 +123,7 @@ struct MeetingsView: View {
                 if let i = next.firstIndex(where: { $0.id == updated.id }) { next[i] = updated }
                 else { next.append(updated) }
                 do {
-                    if !fixture { try CarnetDisk.save(next, "meetings") }
+                    if !fixture { next = try CarnetDisk.upsert(updated, "meetings") }
                     reports = next
                     return true
                 } catch { return false }
@@ -132,7 +132,7 @@ struct MeetingsView: View {
     }
 }
 
-private struct MeetingEditor: View {
+struct MeetingEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var report: MeetingReport
     var save: (MeetingReport) -> Bool

@@ -52,7 +52,8 @@ extension NativeJourneys {
         app.launch()
         let today = app.navigationBars["Aujourd’hui"]
         XCTAssertTrue(today.waitForExistence(timeout: 10))
-        today.buttons["Compte rendu"].tap()
+        today.buttons["today.addMenu"].tap()
+        app.buttons["Compte rendu / CODIR"].tap()
         let editor = app.navigationBars["Compte rendu"]
         XCTAssertTrue(editor.waitForExistence(timeout: 7))
         let screenshot = XCTAttachment(screenshot: app.screenshot())
@@ -64,5 +65,36 @@ extension NativeJourneys {
         XCTAssertTrue(app.staticTexts["Planning"].waitForExistence(timeout: 5))
         app.staticTexts["Réunions"].tap()
         XCTAssertTrue(app.navigationBars["Réunions"].waitForExistence(timeout: 5))
+    }
+}
+
+extension NativeJourneys {
+    @MainActor
+    func testTodayQuickEntryPersistsAndStaysPrivate() {
+        let app = XCUIApplication()
+        let run = UUID().uuidString
+        app.launchEnvironment["CARNET_UI_TEST_DATA"] = run
+        app.launch()
+        let today = app.navigationBars["Aujourd’hui"]
+        XCTAssertTrue(today.waitForExistence(timeout: 20))
+        today.buttons["today.addMenu"].tap()
+        app.buttons["Tâche personnelle"].tap()
+        let title = app.textFields["Titre"]
+        XCTAssertTrue(title.waitForExistence(timeout: 8))
+        title.tap(); title.typeText("Faire le point terrain QA")
+        app.navigationBars.buttons["Enregistrer"].tap()
+        XCTAssertTrue(today.waitForExistence(timeout: 8))
+        let home = XCTAttachment(screenshot: app.screenshot())
+        home.name = "ShiftBrief - Aujourd’hui et ajout direct"
+        home.lifetime = .keepAlways
+        add(home)
+        app.tabBars.buttons["Équipe"].tap()
+        XCTAssertFalse(app.staticTexts["Faire le point terrain QA"].exists)
+        app.tabBars.buttons["Mon carnet"].tap()
+        XCTAssertTrue(app.staticTexts["Faire le point terrain QA"].waitForExistence(timeout: 8))
+        app.terminate()
+        app.launch()
+        app.tabBars.buttons["Mon carnet"].tap()
+        XCTAssertTrue(app.staticTexts["Faire le point terrain QA"].waitForExistence(timeout: 8))
     }
 }

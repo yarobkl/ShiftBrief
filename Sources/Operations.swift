@@ -67,14 +67,14 @@ struct AgendaScreen: View {
                 var next = entries
                 if let i = next.firstIndex(where: { $0.id == updated.id }) { next[i] = updated } else { next.append(updated) }
                 do {
-                    if !fixture { try CarnetDisk.save(next, key) }
+                    if !fixture { next = try CarnetDisk.upsert(updated, key) }
                     entries = next; return true
                 } catch { self.error = "Enregistrement impossible."; return false }
             }
         }
     }
 }
-private struct AgendaEdit: View {
+struct AgendaEdit: View {
     @Environment(\.dismiss) private var dismiss
     @State var draft: AgendaEntry
     var isEvent: Bool
@@ -152,7 +152,7 @@ struct RoundsScreen: View {
                 if let i = next.firstIndex(where: { $0.id == update.id }) { next[i] = update }
                 else { next.append(update) }
                 do {
-                    if !fixture { try CarnetDisk.save(next, "rounds") }
+                    if !fixture { next = try CarnetDisk.upsert(update, "rounds") }
                     rows = next; return true
                 } catch { self.error = "Enregistrement impossible."; return false }
             }
@@ -162,7 +162,7 @@ struct RoundsScreen: View {
         RoundRow(bin: "B\(number)", location: "0913-\(number + 294)", area: "Surgelés", action: "Nettoyage", performedBy: "Matthieu", loggedBy: "Sarah", checkedBy: number == 12 ? nil : "Samir", checkedAt: number == 12 ? nil : .now, status: number == 12 ? "À vérifier" : "Conforme")
     }
 }
-private struct RoundEdit: View {
+struct RoundEdit: View {
     @Environment(\.dismiss) private var dismiss
     @State var draft: RoundRow
     var profile: String

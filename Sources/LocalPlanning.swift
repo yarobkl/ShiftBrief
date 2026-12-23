@@ -25,6 +25,16 @@ enum CarnetDisk {
         guard FileManager.default.fileExists(atPath: path.path) else { return nil }
         return try JSONDecoder().decode(type, from: Data(contentsOf: path))
     }
+    // All callers commit on the UI actor. Read the latest disk snapshot before
+    // inserting a record so a retained tab cannot overwrite another tab's work.
+    @MainActor static func upsert<T: Codable & Identifiable>(_ value: T, _ name: String) throws -> [T] {
+        var current = try load([T].self, name) ?? []
+        if let index = current.firstIndex(where: { $0.id == value.id }) { current[index] = value }
+        else { current.append(value) }
+        try save(current, name)
+        return current
+    }
+
     static func save<T: Codable>(_ value: T, _ name: String) throws {
         try JSONEncoder().encode(value).write(to: url(name), options: [.atomic, .completeFileProtection])
     }
@@ -136,7 +146,12 @@ struct PlanningEditor: View {
     @State private var changedShift: ShiftLine?
     @AppStorage("managerDisplayName") private var displayName = ""
     private let fixture: Bool
-    init(fixture: Bool) { self.fixture = fixture }
+    private let openComposer: Bool
+    private let openScanner: Bool
+    @State private var didOpenComposer = false
+    init(fixture: Bool, openComposer: Bool = false, openScanner: Bool = false) {
+        self.fixture = fixture; self.openComposer = openComposer; self.openScanner = openScanner
+    }
     struct PlanningFile: Codable {
         var shifts: [ShiftLine]
         var history: [String]
@@ -176,7 +191,20 @@ struct PlanningEditor: View {
             if let error { Section { Text(error).foregroundStyle(.red) } }
         }
         .navigationTitle("Planning")
-        .onAppear(perform: load)
+        .onAppear {
+            load()
+            if !didOpenComposer && !blocked {
+                didOpenComposer = true
+                if openComposer {
+                    let formatter = DateFormatter()
+                    formatter.locale = Locale(identifier: "fr_FR")
+                    formatter.dateFormat = "dd/MM/yyyy"
+                    review = ScanReview(shifts: [ShiftLine(day: formatter.string(from: .now))])
+                } else if openScanner && VNDocumentCameraViewController.isSupported {
+                    camera = true
+                }
+            }
+        }
         .onChange(of: photo) { _, item in
             guard let item else { return }
             Task {

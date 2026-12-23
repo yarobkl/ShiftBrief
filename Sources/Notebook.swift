@@ -98,7 +98,12 @@ struct PersonalNotebook: View {
         var next = entries
         if let i = next.firstIndex(where: { $0.id == entry.id }) { next[i] = entry }
         else { next.append(entry) }
-        return persist(next)
+        guard !failedLoad else { return false }
+        do {
+            if !fixture { next = try CarnetDisk.upsert(entry, "notebook") }
+            entries = next
+            return true
+        } catch { self.error = "Enregistrement impossible."; return false }
     }
     private func persist(_ next: [NotebookEntry]) -> Bool {
         guard !failedLoad else { return false }
@@ -110,7 +115,7 @@ struct PersonalNotebook: View {
     }
 }
 
-private struct NotebookEdit: View {
+struct NotebookEdit: View {
     @Environment(\.dismiss) private var dismiss
     @State var draft: NotebookEntry
     var save: (NotebookEntry) -> Bool

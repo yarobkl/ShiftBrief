@@ -2,9 +2,14 @@ import SwiftUI
 import UIKit
 
 enum Screen: String, Hashable {
-    case team, planning, deliveries, rounds, export, dates, events, notebook, meetings, newMeeting
+    case team, planning, deliveries, rounds, export, dates, events, notebook, meetings, newMeeting, newShift, scanPlanning
 }
 enum WorkTab: Hashable { case today, team, notebook }
+
+private enum QuickCreate: String, Identifiable {
+    case meeting, delivery, round, deadline, event, task, note
+    var id: String { rawValue }
+}
 
 struct Truck: Identifiable, Codable {
     var id = UUID()
@@ -116,6 +121,13 @@ struct Workbench: View {
     @State private var todaysPlanning: [ShiftLine] = []
     @State private var updates: [String] = []
     @State private var meetingActions: [MeetingPoint] = []
+    @State private var meetingDates: [MeetingPoint] = []
+    @State private var deadlines: [AgendaEntry] = []
+    @State private var openRounds: [RoundRow] = []
+    @State private var personalTasks: [NotebookEntry] = []
+    @State private var quickCreate: QuickCreate?
+    @State private var quickFailure: String?
+    @State private var readWarning = false
 
     private func refresh() {
         guard !fixture else {
@@ -131,12 +143,20 @@ struct Workbench: View {
             trucks = try CarnetDisk.load([Truck].self, "trucks") ?? []
             localReadFailed = false
         } catch { localReadFailed = true; deliveryFailure = "Le fichier des livraisons ne peut pas être lu." }
-        todaysAgenda = (try? CarnetDisk.load([AgendaEntry].self, "events")) ?? []
-        let meetings = (try? CarnetDisk.load([MeetingReport].self, "meetings")) ?? []
-        meetingActions = MeetingReport.published(meetings, kinds: [.action]).filter { !$0.done }
-        let planning = try? CarnetDisk.load(PlanningEditor.PlanningFile.self, "planning")
-        todaysPlanning = planning?.shifts ?? []
-        updates = planning?.history ?? []
+        readWarning = false
+        do {
+            todaysAgenda = try CarnetDisk.load([AgendaEntry].self, "events") ?? []
+            deadlines = try CarnetDisk.load([AgendaEntry].self, "deadlines") ?? []
+            openRounds = (try CarnetDisk.load([RoundRow].self, "rounds") ?? []).filter { $0.checkedAt == nil || $0.status != "Conforme" }
+            let meetings = try CarnetDisk.load([MeetingReport].self, "meetings") ?? []
+            meetingActions = MeetingReport.published(meetings, kinds: [.action]).filter { !$0.done }
+            meetingDates = MeetingReport.published(meetings, kinds: [.deadline, .event]).filter { !$0.done }
+            personalTasks = (try CarnetDisk.load([NotebookEntry].self, "notebook") ?? [])
+                .filter { $0.kind == .task && !$0.done && $0.period == "Aujourd’hui" }
+            let planning = try CarnetDisk.load(PlanningEditor.PlanningFile.self, "planning")
+            todaysPlanning = planning?.shifts ?? []
+            updates = planning?.history ?? []
+        } catch { readWarning = true }
     }
 
     private func saveTrucks(_ next: [Truck]) -> Bool {
@@ -145,6 +165,69 @@ struct Workbench: View {
             if !fixture { try CarnetDisk.save(next, "trucks") }
             trucks = next; return true
         } catch { deliveryFailure = "Enregistrement impossible."; return false }
+    }
+
+    private func saveEntry<T: Codable & Identifiable>(_ value: T, to key: String) -> Bool {
+        guard !fixture else { return true }
+        do {
+            _ = try CarnetDisk.upsert(value, key)
+            refresh()
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private func finishMeetingAction(_ point: MeetingPoint) {
+        do {
+            var reports = try CarnetDisk.load([MeetingReport].self, "meetings") ?? []
+            guard let reportIndex = reports.firstIndex(where: { $0.points.contains { $0.id == point.id } }),
+                  let pointIndex = reports[reportIndex].points.firstIndex(where: { $0.id == point.id && $0.approved }) else { return }
+            reports[reportIndex].points[pointIndex].done = true
+            try CarnetDisk.save(reports, "meetings")
+            refresh()
+        } catch { quickFailure = "La mise à jour n’a pas été enregistrée." }
+    }
+
+    @ViewBuilder private var quickActions: some View {
+        Section("Équipe") {
+            Button("Compte rendu / CODIR", systemImage: "text.document") { quickCreate = .meeting }
+            Button("Livraison attendue", systemImage: "truck.box") { quickCreate = .delivery }
+            Button("Ronde terrain", systemImage: "checklist") { quickCreate = .round }
+            Button("Date clé", systemImage: "calendar.badge.clock") { quickCreate = .deadline }
+            Button("Événement", systemImage: "calendar.badge.plus") { quickCreate = .event }
+            Button("Créneau de planning", systemImage: "person.badge.clock") { todayPath.append(.newShift) }
+            Button("Scanner un planning", systemImage: "doc.viewfinder") { todayPath.append(.scanPlanning) }
+        }
+        Section("Sur cet iPhone") {
+            Button("Tâche personnelle", systemImage: "checkmark.circle") { quickCreate = .task }
+            Button("Note rapide", systemImage: "note.text") { quickCreate = .note }
+        }
+    }
+
+    @ViewBuilder private func quickEditor(_ item: QuickCreate) -> some View {
+        switch item {
+        case .meeting:
+            MeetingEditor(report: MeetingReport()) { saveEntry($0, to: "meetings") }
+        case .delivery:
+            NewTruckSheet { truck in
+                guard !localReadFailed, !trucks.contains(where: {
+                    $0.label.caseInsensitiveCompare(truck.label) == .orderedSame &&
+                    Calendar.current.isDate($0.expected, inSameDayAs: truck.expected)
+                }) else { return false }
+                return saveTrucks(trucks + [truck])
+            }
+        case .round:
+            RoundEdit(draft: RoundRow(), profile: displayName) { saveEntry($0, to: "rounds") }
+        case .deadline:
+            AgendaEdit(draft: AgendaEntry(), isEvent: false) { saveEntry($0, to: "deadlines") }
+        case .event:
+            AgendaEdit(draft: AgendaEntry(), isEvent: true) { saveEntry($0, to: "events") }
+        case .task, .note:
+            NotebookEdit(draft: NotebookEntry(kind: item == .task ? .task : .note)) {
+                saveEntry($0, to: "notebook")
+            }
+        }
     }
 
     var body: some View {
@@ -163,6 +246,10 @@ struct Workbench: View {
                 NavigationStack { notebook }
             }
         }
+        .sheet(item: $quickCreate, onDismiss: refresh, content: quickEditor)
+        .alert("Enregistrement", isPresented: Binding(get: { quickFailure != nil }, set: { if !$0 { quickFailure = nil } })) {
+            Button("OK") { quickFailure = nil }
+        } message: { Text(quickFailure ?? "") }
         .sheet(isPresented: $editDelivery) {
             if let id = selectedTruck, let truck = trucks.first(where: { $0.id == id }) {
                 ArrivalSheet(truck: truck, editingFixture: fixture, profile: displayName) { time, departments, author in
@@ -221,64 +308,132 @@ struct Workbench: View {
     }
 
     private var today: some View {
-        List {
+        let calendar = Calendar.current
+        let now = Date.now
+        let todayDate = now.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().locale(Locale(identifier: "fr_FR")))
+        let cover = todaysPlanning.filter { $0.status == "À couvrir" && $0.day == todayDate }
+        let todayTrucks = trucks.filter { fixture || calendar.isDateInToday($0.expected) }
+        let waiting = todayTrucks.filter { $0.arrived == nil }
+        return List {
             Section {
-                VStack(alignment: .leading, spacing: 9) {
-                    Label("PASSATION DU MATIN", systemImage: "arrow.left.arrow.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    Text("Ce qui a changé")
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Votre journée")
                         .font(.title2.weight(.semibold))
+                    Text(now.formatted(date: .complete, time: .omitted))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) {
+                            summaryMetric("À reprendre", value: cover.count + meetingActions.count + openRounds.count, icon: "checklist")
+                            summaryMetric("Camions attendus", value: waiting.count, icon: "truck.box")
+                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            summaryMetric("À reprendre", value: cover.count + meetingActions.count + openRounds.count, icon: "checklist")
+                            summaryMetric("Camions attendus", value: waiting.count, icon: "truck.box")
+                        }
+                    }
+                    Menu {
+                        quickActions
+                    } label: {
+                        Label("Ajouter une information", systemImage: "plus.circle.fill")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("today.quickAdd")
                 }
-                .padding(.vertical, 4)
-                .accessibilityElement(children: .combine)
-            } header: {
-                Text(fixture ? "Halle Démo · lundi 7 décembre" : Date.now.formatted(date: .complete, time: .omitted))
+                .padding(.vertical, 6)
+            }
+            Section("Actions rapides") {
+                Button { quickCreate = .meeting } label: {
+                    line("Compte rendu / CODIR", "Importer, relire et valider les suites", "text.document")
+                }
+                destinationRow(.planning, "Planning et relève", "Scanner ou modifier les créneaux", "calendar")
+                if readWarning { Label("Certaines données n’ont pas pu être lues.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
             }
             Section("À reprendre") {
                 if fixture {
                     destinationRow(.rounds, "Vérifier la ronde Surgelés", "Samir · Avant 14 h", "checklist")
                     destinationRow(.planning, "Couvrir le BOF", "Remplacement à prévoir", "person.badge.clock")
                 } else {
-                    let today = Date.now.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().locale(Locale(identifier: "fr_FR")))
-                    let cover = todaysPlanning.filter { $0.status == "À couvrir" && $0.day == today }
                     ForEach(cover) { shift in
                         destinationRow(.planning, "Créneau à couvrir", "\(shift.name) · \(shift.start)–\(shift.end)", "person.badge.clock")
                     }
-                    if cover.isEmpty { Text("Aucun créneau à couvrir aujourd’hui.").foregroundStyle(.secondary) }
+                    if cover.isEmpty && meetingActions.isEmpty && openRounds.isEmpty { Text("Aucune action à reprendre.").foregroundStyle(.secondary) }
+                }
+                ForEach(Array(openRounds.prefix(3))) { row in
+                    destinationRow(.rounds, row.action, [row.area, row.location, row.status].filter { !$0.isEmpty }.joined(separator: " · "), "checklist")
+                }
+                ForEach(meetingActions) { point in
+                    NavigationLink(value: Screen.meetings) { MeetingPointRow(point: point) }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("Terminée", systemImage: "checkmark") { finishMeetingAction(point) }.tint(.green)
+                        }
                 }
             }
-            if !meetingActions.isEmpty {
-                Section("Suites de réunion") {
-                    ForEach(meetingActions) { point in
-                        NavigationLink(value: Screen.meetings) { MeetingPointRow(point: point) }
+            Section("Livraisons du jour") {
+                if todayTrucks.isEmpty { Text("Aucune livraison prévue aujourd’hui.").foregroundStyle(.secondary) }
+                ForEach(todayTrucks) { truck in
+                    if truck.arrived == nil {
+                        Button { selectedTruck = truck.id; editDelivery = true } label: { truckRow(truck) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Confirmer directement l’arrivée")
+                    } else { truckRow(truck) }
+                }
+                if let deliveryFailure { Text(deliveryFailure).foregroundStyle(.red) }
+                Button("Ajouter un camion", systemImage: "plus") { quickCreate = .delivery }
+            }
+            Section("Dates et événements") {
+                let agenda = (todaysAgenda + deadlines).filter { $0.date >= calendar.startOfDay(for: now) }.sorted { $0.date < $1.date }
+                let points = meetingDates.filter { ($0.date ?? .distantPast) >= calendar.startOfDay(for: now) }
+                    .sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
+                ForEach(Array(agenda.prefix(3))) { entry in
+                    destinationRow(deadlines.contains(where: { $0.id == entry.id }) ? .dates : .events,
+                                   entry.title, entry.date.formatted(date: .abbreviated, time: .shortened), "calendar")
+                }
+                ForEach(Array(points.prefix(3))) { point in
+                    NavigationLink(value: point.kind == .deadline ? Screen.dates : Screen.events) { MeetingPointRow(point: point) }
+                }
+                if agenda.isEmpty && points.isEmpty { Text("Aucune date à venir.").foregroundStyle(.secondary) }
+            }
+            Section("Mon carnet · privé") {
+                ForEach(personalTasks) { task in
+                    HStack {
+                        Button {
+                            var updated = task; updated.done = true
+                            _ = saveEntry(updated, to: "notebook")
+                        } label: { Image(systemName: "circle") }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel("Terminer la tâche personnelle")
+                        Text(task.title)
                     }
                 }
-            }
-            Section("Livraisons") {
-                if trucks.isEmpty { Text("Aucune livraison enregistrée.").foregroundStyle(.secondary) }
-                ForEach(trucks.filter { fixture || Calendar.current.isDateInToday($0.expected) }) { truck in
-                    NavigationLink(value: Screen.deliveries) { truckRow(truck) }
-                }
-            }
-            Section("Prochain événement") {
-                if fixture {
-                    destinationRow(.events, "Installation du meuble festif", "24 décembre · 7 h · Entrée de la halle", "calendar")
-                } else if let event = todaysAgenda.filter({ $0.date >= .now }).min(by: { $0.date < $1.date }) {
-                    destinationRow(.events, event.title, event.date.formatted(date: .abbreviated, time: .shortened), "calendar")
-                } else { Text("Aucun événement à venir.").foregroundStyle(.secondary) }
+                Button("Nouvelle tâche personnelle", systemImage: "plus") { quickCreate = .task }
+                Button("Note rapide", systemImage: "note.text") { quickCreate = .note }
             }
         }
         .listStyle(.insetGrouped)
         .navigationTitle("Aujourd’hui")
+        .onAppear(perform: refresh)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Activité", systemImage: "bell") { showActivity = true }
             }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Compte rendu", systemImage: "plus") { todayPath.append(.newMeeting) }
+                Menu { quickActions } label: { Label("Ajouter", systemImage: "plus") }
+                    .accessibilityIdentifier("today.addMenu")
             }
         }
+    }
+
+    private func summaryMetric(_ title: String, value: Int, icon: String) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(title, systemImage: icon).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text(value.formatted()).font(.title2.weight(.semibold)).monospacedDigit()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
     }
 
     private var team: some View {
@@ -317,6 +472,8 @@ struct Workbench: View {
         case .notebook: notebook
         case .meetings: MeetingsView(fixture: fixture)
         case .newMeeting: MeetingsView(fixture: fixture, openComposer: true)
+        case .newShift: PlanningEditor(fixture: fixture, openComposer: true)
+        case .scanPlanning: PlanningEditor(fixture: fixture, openScanner: true)
         }
     }
 

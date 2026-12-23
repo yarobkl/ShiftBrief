@@ -83,3 +83,20 @@ extension PlanningTests {
         XCTAssertNil(MeetingReport.propose("Point le 31 février", reference: anchor).first?.date)
     }
 }
+
+extension PlanningTests {
+    @MainActor
+    func testMeetingUpsertPreservesOtherReports() throws {
+        let key = "test-meetings-" + UUID().uuidString
+        defer { if let url = try? CarnetDisk.url(key) { try? FileManager.default.removeItem(at: url) } }
+        var first = MeetingReport(title: "Point terrain A")
+        let second = MeetingReport(title: "Point terrain B")
+        _ = try CarnetDisk.upsert(first, key)
+        _ = try CarnetDisk.upsert(second, key)
+        first.title = "Point terrain A mis à jour"
+        let reports = try CarnetDisk.upsert(first, key)
+        XCTAssertEqual(reports.count, 2)
+        XCTAssertEqual(reports.first { $0.id == first.id }?.title, first.title)
+        XCTAssertEqual(reports.first { $0.id == second.id }?.title, second.title)
+    }
+}
