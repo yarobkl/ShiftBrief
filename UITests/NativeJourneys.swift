@@ -85,7 +85,14 @@ extension NativeJourneys {
         app.launch()
         let today = app.navigationBars["Aujourd’hui"]
         XCTAssertTrue(today.waitForExistence(timeout: 20))
-        today.buttons["today.addMenu"].tap()
+        let quick = app.buttons["today.quickAdd"]
+        XCTAssertTrue(quick.waitForExistence(timeout: 5))
+        XCTAssertTrue(quick.isHittable, "L’ajout doit être visible sans ouvrir Équipe")
+        XCTAssertTrue(app.descendants(matching: .any)["today.localMode"].firstMatch.exists)
+        let opening = XCTAttachment(screenshot: app.screenshot())
+        opening.name = "ShiftBrief - Accueil local première ouverture"
+        opening.lifetime = .keepAlways; add(opening)
+        quick.tap()
         app.buttons["Tâche personnelle"].tap()
         let title = app.textFields["Titre"]
         XCTAssertTrue(title.waitForExistence(timeout: 8))
@@ -116,8 +123,24 @@ extension NativeJourneys {
         app.launch()
         XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.staticTexts["Équipe fictive"].waitForExistence(timeout: 8))
+        let quick = app.buttons["team.today.quickAdd"]
+        XCTAssertTrue(quick.waitForExistence(timeout: 5))
+        XCTAssertTrue(quick.isHittable, "L’ajout doit être accessible dès l’accueil")
+        let opening = XCTAttachment(screenshot: app.screenshot())
+        opening.name = "ShiftBrief - Accueil groupe première ouverture"
+        opening.lifetime = .keepAlways; add(opening)
+        quick.tap()
+        let announcement = app.buttons["Information"]
+        XCTAssertTrue(announcement.waitForExistence(timeout: 5))
+        announcement.tap()
+        XCTAssertTrue(app.navigationBars["Information"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Équipe fictive"].exists)
+        app.navigationBars.buttons["Fermer"].tap()
+        XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 5))
         let action=app.staticTexts["Contrôle rayon fictif"]
         XCTAssertTrue(action.waitForExistence(timeout: 5))
+        if !action.isHittable { app.swipeUp() }
+        XCTAssertTrue(action.isHittable)
         action.tap()
         let done=app.buttons["Fait"]
         if !done.isHittable { app.swipeUp() }
@@ -125,14 +148,18 @@ extension NativeJourneys {
         done.tap()
         XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 8))
         XCTAssertFalse(app.staticTexts["Contrôle rayon fictif"].exists)
-        XCTAssertTrue(app.staticTexts["Relève fictive"].exists)
+        let handover = app.staticTexts["Relève fictive"]
+        for _ in 0..<3 { if handover.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(handover.exists)
         let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="ShiftBrief - Relève fictive et action traitée";attachment.lifetime = .keepAlways; add(attachment)
         app.navigationBars.buttons["team.spaces"].tap()
         let codir=app.buttons["CODIR fictif"]
         XCTAssertTrue(codir.waitForExistence(timeout: 10));codir.tap()
         XCTAssertTrue(app.staticTexts["CODIR fictif"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.staticTexts["Relève fictive"].exists)
-        XCTAssertTrue(app.staticTexts["Information CODIR fictive"].exists)
+        let info = app.staticTexts["Information CODIR fictive"]
+        for _ in 0..<3 { if info.isHittable { break }; app.swipeUp() }
+        XCTAssertTrue(info.exists)
         let codirShot=XCTAttachment(screenshot:app.screenshot());codirShot.name="ShiftBrief - Espace CODIR fictif distinct";codirShot.lifetime = .keepAlways;add(codirShot)
     }
 }

@@ -100,7 +100,20 @@ struct TeamWorkbench: View {
         cloud.items.compactMap { item in item.value(SharedOperation.self).flatMap { item.kind == .operation ? OperationRowData(item: item, value: $0) : nil } }
             .sorted { $0.value.created > $1.value.created }
     }
-    private var pending: [OperationRowData] { operations.filter { $0.value.kind.actionable && $0.value.status != .done } }
+    private var pending: [OperationRowData] {
+        operations.filter { $0.value.kind.actionable && $0.value.status != .done }
+            .sorted { lhs, rhs in
+                let l = lhs.value.due ?? .distantFuture
+                let r = rhs.value.due ?? .distantFuture
+                return l == r ? lhs.value.created > rhs.value.created : l < r
+            }
+    }
+    private var awaitingTrucks: [TeamItem] {
+        cloud.items.filter { item in
+            guard item.kind == .truck, let truck = item.value(Truck.self) else { return false }
+            return truck.arrived == nil && truck.expected < (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now)) ?? .distantFuture)
+        }.sorted { ($0.value(Truck.self)?.expected ?? .distantFuture) < ($1.value(Truck.self)?.expected ?? .distantFuture) }
+    }
     private var isDemo: Bool {
         #if DEBUG
         return ProcessInfo.processInfo.arguments.contains("--collaboration-fixture")
@@ -158,30 +171,78 @@ struct TeamWorkbench: View {
     }
     private var today: some View {
         List {
-            Section { header }
+            Section {
+                VStack(alignment: .leading, spacing: 5) {
+                    header
+                    if cloud.ready {
+                        Text(Date.now.formatted(date: .complete, time: .omitted))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if cloud.ready {
+                    if cloud.writable && hasProfile {
+                        Menu {
+                            composeActions
+                        } label: {
+                            Label("Ajouter une information", systemImage: "plus.circle.fill")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("team.today.quickAdd")
+                    }
+                }
+            }
             if !cloud.ready {
                 Section {
                     if cloud.busy { ProgressView() }
-                    if let error = cloud.error { Text(error).foregroundStyle(.secondary) }
+                    Text("Vos informations partagées apparaissent dès que la connexion iCloud est vérifiée.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    if let error = cloud.error { Text(error).font(.footnote).foregroundStyle(.secondary) }
                     Button("Actualiser", systemImage: "arrow.clockwise") { Task { await cloud.refresh() } }
+                    Button("Utiliser mon carnet privé", systemImage: "iphone") { cloud.activate(nil) }
                 }
             } else {
-                if !hasProfile { Section("Votre profil") { TextField("Prénom affiché", text: $displayName).textContentType(.givenName) } }
-                Section {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("\(pending.count)").font(.system(.largeTitle, design: .rounded).weight(.semibold))
-                        Text("actions ouvertes").foregroundStyle(.secondary)
+                if cloud.writable && !hasProfile {
+                    Section("Pour participer") {
+                        TextField("Votre prénom", text: $displayName).textContentType(.givenName)
+                        Text("Il sera affiché avec les informations que vous partagez.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    if pending.isEmpty { Text("Vous êtes à jour.").foregroundStyle(.secondary) }
-                    ForEach(pending) { pair in operationRow(pair.item, pair.value) }
-                } header: { Text("À traiter") }
-                Section("Relève") {
+                }
+                Section("À traiter") {
+                    if pending.isEmpty && awaitingTrucks.isEmpty {
+                        Label("Aucune action en attente", systemImage: "checkmark.circle")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(pending.prefix(3)) { pair in operationRow(pair.item, pair.value) }
+                        ForEach(awaitingTrucks.prefix(2)) { truck in awaitingTruckRow(truck) }
+                        if pending.count > 3 || awaitingTrucks.count > 2 {
+                            NavigationLink {
+                                List {
+                                    ForEach(pending) { pair in operationRow(pair.item, pair.value) }
+                                    ForEach(awaitingTrucks) { truck in awaitingTruckRow(truck) }
+                                }
+                                .navigationTitle("Actions à traiter")
+                            } label: {
+                                Label("Voir les \(pending.count + awaitingTrucks.count) actions", systemImage: "list.bullet")
+                            }
+                        }
+                    }
+                }
+                Section("Passation") {
                     let handovers = operations.filter { $0.value.kind == .handover }
-                    if handovers.isEmpty { Text("Aucune passation partagée.").foregroundStyle(.secondary) }
-                    ForEach(handovers.prefix(3)) { pair in operationRow(pair.item, pair.value) }
+                    if handovers.isEmpty && (!cloud.writable || !hasProfile) { Text("Aucune passation partagée.").foregroundStyle(.secondary) }
+                    ForEach(handovers.prefix(2)) { pair in operationRow(pair.item, pair.value) }
+                    if cloud.writable && hasProfile {
+                        Button("Faire une passation", systemImage: "arrow.left.arrow.right") { draft = .operation(.handover) }
+                            .accessibilityIdentifier("team.today.handover")
+                    }
                 }
                 Section("Informations récentes") {
-                    ForEach(operations.filter { [.message, .announcement].contains($0.value.kind) }.prefix(5)) { pair in operationRow(pair.item, pair.value) }
+                    let recent = operations.filter { [.message, .announcement].contains($0.value.kind) }
+                    if recent.isEmpty { Text("Pas de nouvelle information.").foregroundStyle(.secondary) }
+                    ForEach(recent.prefix(3)) { pair in operationRow(pair.item, pair.value) }
                 }
             }
         }
@@ -249,23 +310,40 @@ struct TeamWorkbench: View {
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
-                Button("Action / signalement", systemImage: "checkmark.circle") { draft = .operation(.action) }
-                Button("Rituel", systemImage: "clock") { draft = .operation(.ritual) }
-                Button("Passation", systemImage: "arrow.left.arrow.right") { draft = .operation(.handover) }
-                Button("Information", systemImage: "megaphone") { draft = .operation(.announcement) }
-                Button("Discussion", systemImage: "bubble.left") { draft = .operation(.message) }
-                Button("Formation", systemImage: "graduationcap") { draft = .operation(.training) }
-                Button("Campagne", systemImage: "calendar") { draft = .operation(.campaign) }
-                Button("Camion", systemImage: "truck.box") { draft = .delivery }
-                Button("Compte rendu", systemImage: "text.document") { draft = .meeting }
-                Button("Importer le planning", systemImage: "document.viewfinder") { draft = .scan }
-                Button("Créneau", systemImage: "calendar") { draft = .shift }
-                Button("Ronde", systemImage: "checklist") { draft = .round }
-                Button("Date clé", systemImage: "clock") { draft = .deadline }
-                Button("Événement", systemImage: "calendar.badge.clock") { draft = .event }
+                composeActions
             } label: { Label("Ajouter", systemImage: "plus") }
                 .disabled(!cloud.ready || !cloud.writable || !hasProfile).accessibilityIdentifier("team.add")
         }
+    }
+    @ViewBuilder private var composeActions: some View {
+        Button("Action / signalement", systemImage: "checkmark.circle") { draft = .operation(.action) }
+        Button("Rituel", systemImage: "clock") { draft = .operation(.ritual) }
+        Button("Passation", systemImage: "arrow.left.arrow.right") { draft = .operation(.handover) }
+        Button("Information", systemImage: "megaphone") { draft = .operation(.announcement) }
+        Button("Discussion", systemImage: "bubble.left") { draft = .operation(.message) }
+        Button("Formation", systemImage: "graduationcap") { draft = .operation(.training) }
+        Button("Campagne", systemImage: "calendar") { draft = .operation(.campaign) }
+        Button("Camion", systemImage: "truck.box") { draft = .delivery }
+        Button("Compte rendu", systemImage: "text.document") { draft = .meeting }
+        Button("Importer le planning", systemImage: "document.viewfinder") { draft = .scan }
+        Button("Créneau", systemImage: "calendar") { draft = .shift }
+        Button("Ronde", systemImage: "checklist") { draft = .round }
+        Button("Date clé", systemImage: "clock") { draft = .deadline }
+        Button("Événement", systemImage: "calendar.badge.clock") { draft = .event }
+    }
+    private func awaitingTruckRow(_ item: TeamItem) -> some View {
+        Button { selection = TeamSelection(item: item) } label: {
+            if let truck = item.value(Truck.self) {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Camion " + truck.label)
+                        Text("Arrivée à confirmer · " + truck.expected.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: { Image(systemName: "truck.box") }
+            }
+        }
+        .buttonStyle(.plain)
     }
     private func operationRow(_ item: TeamItem, _ value: SharedOperation) -> some View {
         Button { selection = TeamSelection(item: item) } label: {
@@ -274,6 +352,10 @@ struct TeamWorkbench: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(value.title).font(.body.weight(.medium))
                     Text([value.department, value.author, value.kind.actionable ? value.status.rawValue : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    if value.kind.actionable, let due = value.due {
+                        Text((due < .now ? "En retard · " : "Échéance · ") + due.formatted(date: .abbreviated, time: .shortened))
+                            .font(.caption).foregroundStyle(due < .now && value.status != .done ? Color.orange : Color.secondary)
+                    }
                     if value.kind == .handover { Text("\(value.received) reçues · \(value.processed) traitées · \(value.remaining) à reprendre").font(.subheadline) }
                 }
             }

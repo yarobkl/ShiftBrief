@@ -198,7 +198,7 @@ struct Workbench: View {
     }
 
     @ViewBuilder private var quickActions: some View {
-        Section("Équipe") {
+        Section("Travail · sur cet iPhone") {
             Button("Compte rendu / CODIR", systemImage: "text.document") { quickCreate = .meeting }
             Button("Livraison attendue", systemImage: "truck.box") { quickCreate = .delivery }
             Button("Ronde terrain", systemImage: "checklist") { quickCreate = .round }
@@ -328,15 +328,20 @@ struct Workbench: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Votre journée")
                         .font(.title2.weight(.semibold))
+                    if !fixture {
+                        Label("Sur cet iPhone · non partagé", systemImage: "lock")
+                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            .accessibilityIdentifier("today.localMode")
+                    }
                     Text(now.formatted(date: .complete, time: .omitted))
                         .font(.subheadline).foregroundStyle(.secondary)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) {
-                            summaryMetric("À reprendre", value: cover.count + meetingActions.count + openRounds.count, icon: "checklist")
+                            summaryMetric("À reprendre", value: cover.count + meetingActions.count + openRounds.count + personalTasks.count, icon: "checklist")
                             summaryMetric("Camions attendus", value: waiting.count, icon: "truck.box")
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            summaryMetric("À reprendre", value: cover.count + meetingActions.count + openRounds.count, icon: "checklist")
+                            summaryMetric("À reprendre", value: cover.count + meetingActions.count + openRounds.count + personalTasks.count, icon: "checklist")
                             summaryMetric("Camions attendus", value: waiting.count, icon: "truck.box")
                         }
                     }
@@ -355,7 +360,7 @@ struct Workbench: View {
             Section("Actions rapides") {
                 if !fixture {
                     Button { showTeamSetup = true } label: {
-                        line("Créer ou rejoindre une équipe", "Collaboration iCloud sur invitation", "person.2.badge.plus")
+                        line("Créer ou rejoindre une équipe", "Partager les informations avec mes collègues", "person.2.badge.plus")
                     }
                 }
                 Button { quickCreate = .meeting } label: {
@@ -372,7 +377,9 @@ struct Workbench: View {
                     ForEach(cover) { shift in
                         destinationRow(.planning, "Créneau à couvrir", "\(shift.name) · \(shift.start)–\(shift.end)", "person.badge.clock")
                     }
-                    if cover.isEmpty && meetingActions.isEmpty && openRounds.isEmpty { Text("Aucune action à reprendre.").foregroundStyle(.secondary) }
+                    if cover.isEmpty && meetingActions.isEmpty && openRounds.isEmpty {
+                        Text(personalTasks.isEmpty ? "Aucune action à reprendre." : "Aucune action d’équipe à reprendre.").foregroundStyle(.secondary)
+                    }
                 }
                 ForEach(Array(openRounds.prefix(3))) { row in
                     destinationRow(.rounds, row.action, [row.area, row.location, row.status].filter { !$0.isEmpty }.joined(separator: " · "), "checklist")
