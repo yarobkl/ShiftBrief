@@ -326,14 +326,12 @@ struct Workbench: View {
         return List {
             Section {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("Votre journée")
-                        .font(.title2.weight(.semibold))
                     if !fixture {
                         Label("Sur cet iPhone · non partagé", systemImage: "lock")
                             .font(.caption.weight(.medium)).foregroundStyle(.secondary)
                             .accessibilityIdentifier("today.localMode")
                     }
-                    Text(now.formatted(date: .complete, time: .omitted))
+                    Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "fr_FR"))))
                         .font(.subheadline).foregroundStyle(.secondary)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) {
@@ -354,15 +352,19 @@ struct Workbench: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .accessibilityIdentifier("today.quickAdd")
+                    if !fixture {
+                        Button { showTeamSetup = true } label: {
+                            Label("Créer ou rejoindre une équipe", systemImage: "person.2.badge.plus")
+                                .font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("today.joinTeam")
+                    }
                 }
                 .padding(.vertical, 6)
             }
             Section("Actions rapides") {
-                if !fixture {
-                    Button { showTeamSetup = true } label: {
-                        line("Créer ou rejoindre une équipe", "Partager les informations avec mes collègues", "person.2.badge.plus")
-                    }
-                }
                 Button { quickCreate = .meeting } label: {
                     line("Compte rendu / CODIR", "Importer, relire et valider les suites", "text.document")
                 }

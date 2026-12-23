@@ -193,7 +193,7 @@ struct TeamWorkbench: View {
             Label(cloud.ready ? (cloud.writable ? "Partage privé" : "Lecture seule") : "Connexion non vérifiée", systemImage: cloud.ready ? "lock.shield" : "icloud.slash")
                 .font(.subheadline).foregroundStyle(.secondary)
             if let last = cloud.lastSync {
-                Text("Actualisé " + last.formatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                Text("Actualisé " + last.formatted(.dateTime.hour().minute().locale(Locale(identifier: "fr_FR")))).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -203,7 +203,7 @@ struct TeamWorkbench: View {
                 VStack(alignment: .leading, spacing: 5) {
                     header
                     if cloud.ready {
-                        Text(Date.now.formatted(date: .complete, time: .omitted))
+                        Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "fr_FR"))))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

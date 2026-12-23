@@ -89,6 +89,9 @@ extension NativeJourneys {
         XCTAssertTrue(quick.waitForExistence(timeout: 5))
         XCTAssertTrue(quick.isHittable, "L’ajout doit être visible sans ouvrir Équipe")
         XCTAssertTrue(app.descendants(matching: .any)["today.localMode"].firstMatch.exists)
+        let join = app.buttons["today.joinTeam"]
+        XCTAssertTrue(join.waitForExistence(timeout: 5))
+        XCTAssertTrue(join.isHittable, "Le partage doit être accessible sans aller dans les menus")
         let opening = XCTAttachment(screenshot: app.screenshot())
         opening.name = "ShiftBrief - Accueil local première ouverture"
         opening.lifetime = .keepAlways; add(opening)
