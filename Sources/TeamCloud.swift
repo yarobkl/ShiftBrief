@@ -366,6 +366,7 @@ enum TeamError: LocalizedError {
             await ServiceMode.shared.reconcile(items)
             Task { await ServiceMode.shared.removePresenceIfStopped() }
             if hadVerified { await ServiceMode.shared.notifyChanges(previous: Array(previous.values), current: items) }
+            UIApplication.shared.registerForRemoteNotifications()
             if !subscribedScopes.contains(ref.owned) {
                 let id = ref.owned ? "shiftbrief-private-v1" : "shiftbrief-shared-v1"
                 let subscription = CKDatabaseSubscription(subscriptionID: id)
