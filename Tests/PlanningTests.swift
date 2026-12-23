@@ -190,3 +190,13 @@ extension PlanningTests {
         XCTAssertEqual(formation.status,.done)
     }
 }
+
+extension PlanningTests {
+    func testNativeWordImportReadsMainDocumentOnly() throws {
+        let data = try XCTUnwrap(Data(base64Encoded: "UEsDBBQAAAAIAPh5l125ILyAjQAAANgAAAARAAAAd29yZC9kb2N1bWVudC54bWxtj8EKAjEMRH+l7AeYxYOHsu43ePJeu+ka2DYljdT9e1tBBPHyhmEyDJmqXdg/IiY1z7ilYut5uKtmC1D8HaMrB86YWhZYotNmZYXKsmRhj6VQWuMGx3E8QXSUhnmq9sbL3jV3SIfOF6a2oSjSrkwgrxQm6EmnvJl/S1cUCoRiNjTidk5/GvDZg+8v8wtQSwECFAMUAAAACAD4eZdduSC8gI0AAADYAAAAEQAAAAAAAAAAAAAAgAEAAAAAd29yZC9kb2N1bWVudC54bWxQSwUGAAAAAAEAAQA/AAAAvAAAAAAA"))
+        let text = try WordImport.text(data)
+        XCTAssertTrue(text.contains("Point terrain fictif"))
+        XCTAssertTrue(text.contains("Verifier le rayon"))
+        XCTAssertThrowsError(try WordImport.text(Data([1,2,3])))
+    }
+}

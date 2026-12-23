@@ -192,7 +192,7 @@ enum TeamError: LocalizedError {
         active = defaults.data(forKey: selectionKey).flatMap { try? JSONDecoder().decode(TeamReference.self, from: $0) }
         accountObserver = NotificationCenter.default.addObserver(forName: .CKAccountChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                self?.known = []; self?.subscribedScopes = []; self?.persistKnown(); self?.activate(nil, force: true)
+                self?.known = []; self?.subscribedScopes = []; self?.persistKnown(); self?.activate(nil, force: true); await ServiceMode.shared.resetAccount()
             }
         }
     }
@@ -356,6 +356,7 @@ enum TeamError: LocalizedError {
             var named = ref; named.title = title; remember(named)
             name = title; ready = true; writable = mayWrite; lastSync = .now; error = nil
             await ServiceMode.shared.reconcile(items)
+            Task { await ServiceMode.shared.removePresenceIfStopped() }
             if hadVerified { await ServiceMode.shared.notifyChanges(previous: Array(previous.values), current: items) }
             if !subscribedScopes.contains(ref.owned) {
                 let id = ref.owned ? "shiftbrief-private-v1" : "shiftbrief-shared-v1"
@@ -431,6 +432,25 @@ enum TeamError: LocalizedError {
             } else { self.error = message(error) }
             return false
         }
+    }
+    /// Only delete the availability record created by this iCloud account for this device's own declaration.
+    func removeOwnAvailability(_ uuid: UUID, from reference: TeamReference) async -> Bool {
+        let id = CKRecord.ID(recordName: TeamKind.operation.recordName(uuid), zoneID: reference.zoneID)
+        #if DEBUG
+        if demo { demoRecords[reference.id]?[id] = nil; if active == reference { loadDemo(reference) }; return true }
+        #endif
+        do {
+            try await account()
+            let db = database(reference)
+            let record = try await db.record(for: id)
+            let user = try await container.userRecordID()
+            guard let item = TeamItem(record: record), item.value(SharedOperation.self)?.kind == .availability,
+                  record.creatorUserRecordID == user else { return false }
+            _ = try await db.deleteRecord(withID: id)
+            if active == reference { cached[id] = nil; items = cached.values.sorted { $0.id < $1.id } }
+            return true
+        } catch let error as CKError where error.code == .unknownItem { return true }
+        catch { return false }
     }
     private func message(_ error: Error) -> String {
         if let e = error as? TeamError { return e.localizedDescription }

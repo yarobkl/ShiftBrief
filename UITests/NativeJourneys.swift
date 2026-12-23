@@ -63,7 +63,15 @@ extension NativeJourneys {
         editor.buttons["Annuler"].tap()
         app.tabBars.buttons["Équipe"].tap()
         XCTAssertTrue(app.staticTexts["Planning"].waitForExistence(timeout: 5))
-        app.staticTexts["Réunions"].tap()
+        let meetings = app.staticTexts["Réunions"]
+        // On compact iPhones the extra coordination rows can be below the fold.
+        for _ in 0..<4 {
+            if meetings.exists && meetings.isHittable { break }
+            app.swipeUp()
+        }
+        XCTAssertTrue(meetings.waitForExistence(timeout: 5))
+        XCTAssertTrue(meetings.isHittable)
+        meetings.tap()
         XCTAssertTrue(app.navigationBars["Réunions"].waitForExistence(timeout: 5))
     }
 }

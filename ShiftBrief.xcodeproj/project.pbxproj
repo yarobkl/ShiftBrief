@@ -27,6 +27,7 @@
 		DEADBEEF0000000000000006 /* ManagerGuide.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF0000000000000010 /* ManagerGuide.swift */; };
 		DEADBEEF0000000000000007 /* Rituals.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF0000000000000011 /* Rituals.swift */; };
 		DEADBEEF0000000000000008 /* SharedPlanning.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF0000000000000012 /* SharedPlanning.swift */; };
+		DEADBEEF0000000000000009 /* WordImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF0000000000000013 /* WordImport.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -70,6 +71,7 @@
 		DEADBEEF0000000000000010 /* ManagerGuide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagerGuide.swift; sourceTree = "<group>"; };
 		DEADBEEF0000000000000011 /* Rituals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Rituals.swift; sourceTree = "<group>"; };
 		DEADBEEF0000000000000012 /* SharedPlanning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedPlanning.swift; sourceTree = "<group>"; };
+		DEADBEEF0000000000000013 /* WordImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordImport.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -101,6 +103,7 @@
 				DEADBEEF0000000000000010 /* ManagerGuide.swift */,
 				DEADBEEF0000000000000011 /* Rituals.swift */,
 				DEADBEEF0000000000000012 /* SharedPlanning.swift */,
+				DEADBEEF0000000000000013 /* WordImport.swift */,
 				CC03A57DCE67534F93FB093B /* RoundReports.swift */,
 			);
 			path = Sources;
@@ -265,6 +268,7 @@
 				DEADBEEF0000000000000006 /* ManagerGuide.swift in Sources */,
 				DEADBEEF0000000000000007 /* Rituals.swift in Sources */,
 				DEADBEEF0000000000000008 /* SharedPlanning.swift in Sources */,
+				DEADBEEF0000000000000009 /* WordImport.swift in Sources */,
 				1BB5A876E98BDD93638C0433 /* RoundReports.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

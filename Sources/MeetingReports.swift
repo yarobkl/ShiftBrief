@@ -164,7 +164,7 @@ struct MeetingEditor: View {
                     PasteButton(payloadType: String.self) { values in
                         appendSuggestions(values.joined(separator: "\n"))
                     }
-                    Button("Importer un PDF, une photo ou un texte", systemImage: "square.and.arrow.down") {
+                    Button("Importer un PDF, Word, une photo ou un texte", systemImage: "square.and.arrow.down") {
                         showImporter = true
                     }.disabled(busy)
                     if VNDocumentCameraViewController.isSupported {
@@ -244,7 +244,7 @@ struct MeetingEditor: View {
             }
             .onChange(of: report.title) { _, _ in confidentialityChecked = false }
             .onChange(of: report.points) { _, _ in confidentialityChecked = false }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .plainText, .image]) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .plainText, .image, UTType(filenameExtension: "docx") ?? .data]) { result in
                 switch result {
                 case .success(let url):
                     read { try MeetingImport.read(url) }
@@ -315,6 +315,7 @@ private enum MeetingImport {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= limit else { throw CocoaError(.fileReadTooLarge) }
         let data = try Data(contentsOf: url)
+        if url.pathExtension.lowercased() == "docx" { return try WordImport.text(data) }
         if type?.conforms(to: .image) == true { return try ocr(data) }
         guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
         return text

@@ -201,7 +201,7 @@ struct TeamWorkbench: View {
                         Label(pair.value.author + " · " + pair.value.department, systemImage: "person.crop.circle.badge.checkmark")
                     }
                     if cloud.writable && hasProfile {
-                        Button("Signaler ma disponibilité", systemImage: "person.crop.circle.badge.plus") { draft = .operation(.availability) }
+                        NavigationLink { ServiceModeView(reference: reference) } label: { Label("Signaler ma disponibilité", systemImage: "person.crop.circle.badge.plus") }
                     }
                 }
                 Section("Bilan collectif") {

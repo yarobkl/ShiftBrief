@@ -17,6 +17,16 @@ import UIKit
     @Published private(set) var configured = UserDefaults.standard.bool(forKey: "ServiceMode.geofence")
     @Published private(set) var until: Date?
     var group: TeamReference? { UserDefaults.standard.data(forKey: "ServiceMode.audience").flatMap { try? JSONDecoder().decode(TeamReference.self, from: $0) } }
+    private var publishingPresence = false
+    private var removingPresence = false
+    private struct Presence: Codable {
+        let reference: TeamReference
+        let id: UUID
+    }
+    private var presence: Presence? {
+        get { UserDefaults.standard.data(forKey: "ServiceMode.presence").flatMap { try? JSONDecoder().decode(Presence.self, from: $0) } }
+        set { UserDefaults.standard.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: "ServiceMode.presence") }
+    }
     private var name: String { UserDefaults.standard.string(forKey: "managerDisplayName") ?? "" }
     private var department: String { UserDefaults.standard.string(forKey: "ServiceMode.department") ?? "" }
     private override init() {
@@ -74,7 +84,43 @@ import UIKit
         UserDefaults.standard.set(false, forKey: "ServiceMode.enabled")
         UserDefaults.standard.removeObject(forKey: "ServiceMode.until")
         await clearRituals()
-        // Existing voluntarily shared presence expires at its selected time if disconnected.
+        await removePresenceIfStopped()
+    }
+    func removePresenceIfStopped() async {
+        guard !publishingPresence, !removingPresence, !isOnDuty(), let pending = presence else { return }
+        removingPresence = true; defer { removingPresence = false }
+        if await TeamCloud.shared.removeOwnAvailability(pending.id, from: pending.reference) {
+            if presence?.id == pending.id { presence = nil }
+        } else { error = "Votre statut sera retiré dès que la connexion revient, ou à son expiration." }
+    }
+    func resetAccount() async {
+        presence = nil
+        disableDetection()
+        await stopLocally()
+    }
+    func publishAvailability(reference target: TeamReference, sector: String, hours: Int) async {
+        guard !name.isEmpty, !sector.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            error = "Indiquez votre prénom et secteur."; return
+        }
+        guard !publishingPresence, !removingPresence else { return }
+        publishingPresence = true; defer { publishingPresence = false }
+        await requestNotifications()
+        let cloud = TeamCloud.shared
+        guard cloud.active == target else { error = "Ouvrez l’espace choisi pour signaler votre disponibilité."; return }
+        await cloud.refresh()
+        guard cloud.ready && cloud.writable else { error = "Disponibilité non partagée : connexion iCloud indisponible."; return }
+        if let old = presence {
+            guard await cloud.removeOwnAvailability(old.id, from: old.reference) else { error = "Retrait du statut précédent en attente. Réessayez."; return }
+            presence = nil
+        }
+        guard cloud.active == target, cloud.ready, cloud.writable else { return }
+        let length = max(1,min(12,hours))
+        startLocally(hours: length)
+        let value = SharedOperation(kind: .availability, title: "Disponibilité", department: sector, author: name, availabilityUntil: Date.now.addingTimeInterval(Double(length)*3600))
+        presence = Presence(reference: target, id: value.id)
+        if !(await cloud.save(value, kind: .operation, in: target)) { error = "Disponibilité non confirmée. Réessayez depuis l’équipe." }
+        else { error = nil }
+        if !isOnDuty() { publishingPresence = false; await removePresenceIfStopped() }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         if configured && [.denied,.restricted].contains(manager.authorizationStatus) { error = "Autorisation de localisation refusée. Utilisez le mode manuel." }
@@ -95,14 +141,7 @@ import UIKit
     func handle(_ action: String) async {
         guard action == Self.affirm, configured, let target = group else { return }
         let hours = max(1,min(12,UserDefaults.standard.integer(forKey: "ServiceMode.duration")))
-        startLocally(hours: hours)
-        let cloud = TeamCloud.shared
-        // Never switch workspace or publish to a different audience automatically.
-        guard cloud.active == target else { error = "Ouvrez l’espace choisi pour signaler votre disponibilité."; return }
-        await cloud.refresh()
-        guard cloud.ready && cloud.writable else { error = "Disponibilité non partagée : connexion iCloud indisponible."; return }
-        let value = SharedOperation(kind: .availability, title: "Disponibilité", department: department, author: name, availabilityUntil: Date.now.addingTimeInterval(Double(hours)*3600))
-        if !(await cloud.save(value, kind: .operation, in: target)) { error = "Disponibilité non partagée. Réessayez depuis l’équipe." }
+        await publishAvailability(reference: target, sector: department, hours: hours)
     }
     func notifyChanges(previous: [TeamItem], current: [TeamItem]) async {
         guard isOnDuty() else { return }
@@ -174,12 +213,15 @@ struct ServiceModeView: View {
                 if PlanningIntelligence.available { Toggle("Recevoir les demandes de relecture",isOn:$scanVolunteer) }
                 if mode.isOnDuty() { Button("Terminer mon service", role: .destructive) { Task { await mode.stopLocally() } } }
                 else { Button("Activer les rappels de ce poste") { Task { await mode.requestNotifications(); mode.startLocally(hours: hours); await mode.reconcile(cloud.items) } } }
+                TextField("Votre secteur", text: $department)
+                Button("Signaler ma disponibilité", systemImage: "person.crop.circle.badge.checkmark") {
+                    Task { await mode.publishAvailability(reference:reference, sector:department, hours:hours) }
+                }.disabled(!cloud.writable || department.trimmingCharacters(in:.whitespaces).isEmpty)
                 Text("Aucun pointage. Les rappels concernent les actions ouvertes et s’arrêtent à la fin du service.").font(.footnote)
             }
             Section("Suggérer mon arrivée") {
                 LabeledContent("Espace destinataire", value: cloud.name)
                 TextField("Adresse du magasin", text: $address).textContentType(.fullStreetAddress)
-                TextField("Votre secteur", text: $department)
                 Slider(value: $radius, in: 100...500, step: 50)
                 LabeledContent("Périmètre", value: "\(Int(radius)) m")
                 Button("Activer la suggestion", systemImage: "location.circle") { Task { await mode.configure(address: address, radius: radius, group: reference, department: department, durationHours: hours) } }
