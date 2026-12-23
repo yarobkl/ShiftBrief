@@ -29,6 +29,59 @@ private let carnetAccent = Color(uiColor: UIColor { traits in
         : UIColor(red: 0.13, green: 0.32, blue: 0.43, alpha: 1)
 })
 
+// Gentle, adaptive color and a small native illustration, shared by the entry screens.
+// The illustration never receives focus or takes space away from an operational action.
+enum HomeTheme {
+    static let card = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.10, green: 0.19, blue: 0.23, alpha: 1)
+            : UIColor(red: 0.88, green: 0.94, blue: 0.96, alpha: 1)
+    })
+    static let detail = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.16, green: 0.26, blue: 0.30, alpha: 1)
+            : UIColor(red: 0.96, green: 0.98, blue: 0.99, alpha: 1)
+    })
+}
+
+struct HomeIllustration: View {
+    let symbol: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var entered = false
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Circle()
+                .fill(carnetAccent.opacity(0.12))
+                .overlay {
+                    Circle().strokeBorder(carnetAccent.opacity(0.14), lineWidth: 1)
+                }
+                .frame(width: 56, height: 56)
+            Image(systemName: symbol)
+                .font(.system(size: 25, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(carnetAccent)
+                .frame(width: 56, height: 56)
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 19, weight: .semibold))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, Color.teal)
+                .padding(3)
+                .background(HomeTheme.card, in: Circle())
+                .offset(x: 2, y: 1)
+        }
+        .frame(width: 60, height: 60)
+        .scaleEffect(reduceMotion || entered ? 1 : 0.90)
+        .opacity(reduceMotion || entered ? 1 : 0.70)
+        .onAppear {
+            guard !entered else { return }
+            if reduceMotion { entered = true }
+            else { withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) { entered = true } }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 @main
 struct CarnetApp: App {
     @UIApplicationDelegateAdaptor(ShiftBriefAppDelegate.self) private var appDelegate
@@ -326,13 +379,19 @@ struct Workbench: View {
         return List {
             Section {
                 VStack(alignment: .leading, spacing: 14) {
-                    if !fixture {
-                        Label("Sur cet iPhone · non partagé", systemImage: "lock")
-                            .font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                            .accessibilityIdentifier("today.localMode")
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if !fixture {
+                                Label("Sur cet iPhone · non partagé", systemImage: "lock")
+                                    .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                    .accessibilityIdentifier("today.localMode")
+                            }
+                            Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "fr_FR"))))
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.primary)
+                        }
+                        Spacer(minLength: 0)
+                        HomeIllustration(symbol: "calendar.badge.clock")
                     }
-                    Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "fr_FR"))))
-                        .font(.subheadline).foregroundStyle(.secondary)
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 12) {
                             summaryMetric("À reprendre", value: cover.count + meetingActions.count + openRounds.count + personalTasks.count, icon: "checklist")
@@ -363,6 +422,7 @@ struct Workbench: View {
                     }
                 }
                 .padding(.vertical, 6)
+                .listRowBackground(HomeTheme.card)
             }
             Section("Actions rapides") {
                 Button { quickCreate = .meeting } label: {
@@ -455,7 +515,7 @@ struct Workbench: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 12))
+        .background(HomeTheme.detail, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .combine)
     }
 

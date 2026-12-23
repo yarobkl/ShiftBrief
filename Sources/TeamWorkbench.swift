@@ -18,8 +18,15 @@ struct TeamSetup: View {
         NavigationStack {
             List {
                 Section {
-                    Label("Espaces privés", systemImage: "lock.shield")
-                    Text("Chaque invitation donne accès à un seul espace. Votre carnet reste sur cet iPhone.").font(.footnote).foregroundStyle(.secondary)
+                    HStack(alignment: .center, spacing: 10) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Espaces privés", systemImage: "lock.shield").font(.headline)
+                            Text("Chaque invitation donne accès à un seul espace. Votre carnet reste sur cet iPhone.").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        HomeIllustration(symbol: "person.2.fill")
+                    }
+                    .listRowBackground(HomeTheme.card)
                 }
                 Section("Mes espaces") {
                     Button("Sur cet iPhone", systemImage: "iphone") { cloud.activate(nil); dismiss() }
@@ -200,13 +207,18 @@ struct TeamWorkbench: View {
     private var today: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 5) {
-                    header
-                    if cloud.ready {
-                        Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "fr_FR"))))
-                            .font(.caption).foregroundStyle(.secondary)
+                HStack(alignment: .center, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        header
+                        if cloud.ready {
+                            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "fr_FR"))))
+                                .font(.caption.weight(.medium)).foregroundStyle(.primary)
+                        }
                     }
+                    Spacer(minLength: 0)
+                    HomeIllustration(symbol: "person.2.fill")
                 }
+                .listRowBackground(HomeTheme.card)
                 if cloud.ready {
                     if cloud.writable && hasProfile {
                         Menu {
@@ -218,6 +230,7 @@ struct TeamWorkbench: View {
                         }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("team.today.quickAdd")
+                        .listRowBackground(HomeTheme.card)
                     }
                 }
             }
