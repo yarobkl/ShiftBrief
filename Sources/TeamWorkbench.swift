@@ -89,6 +89,10 @@ struct TeamWorkbench: View {
     @EnvironmentObject private var cloud: TeamCloud
     @Environment(\.scenePhase) private var phase
     @AppStorage("managerDisplayName") private var displayName = ""
+    @State private var proposedName = ""
+    #if DEBUG
+    @State private var fixtureName = ""
+    #endif
     @State private var tab: TeamTab = .today
     @State private var showSpaces = false
     @State private var draft: TeamCompose?
@@ -121,8 +125,32 @@ struct TeamWorkbench: View {
         return false
         #endif
     }
-    private var effectiveName: String { isDemo ? "Test Manager" : displayName }
+    private var newManagerFixture: Bool {
+        #if DEBUG
+        return isDemo && ProcessInfo.processInfo.arguments.contains("--new-manager-fixture")
+        #else
+        return false
+        #endif
+    }
+    private var effectiveName: String {
+        #if DEBUG
+        if newManagerFixture { return fixtureName }
+        #endif
+        return isDemo ? "Test Manager" : displayName
+    }
     private var hasProfile: Bool { !effectiveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var canConfirmName: Bool {
+        let name = proposedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && name.count <= 40 && MeetingReport.isOperationalText(name)
+    }
+    private func confirmName() {
+        guard canConfirmName else { return }
+        let name = proposedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        #if DEBUG
+        if newManagerFixture { fixtureName = name; return }
+        #endif
+        displayName = name
+    }
     var body: some View {
         TabView(selection: $tab) {
             Tab("Aujourd’hui", systemImage: "sun.max", value: .today) {
@@ -205,9 +233,15 @@ struct TeamWorkbench: View {
             } else {
                 if cloud.writable && !hasProfile {
                     Section("Pour participer") {
-                        TextField("Votre prénom", text: $displayName).textContentType(.givenName)
+                        TextField("Votre prénom", text: $proposedName)
+                            .textContentType(.givenName)
+                            .submitLabel(.done)
+                            .onSubmit(confirmName)
                         Text("Il sera affiché avec les informations que vous partagez.")
                             .font(.caption).foregroundStyle(.secondary)
+                        Button("Continuer") { confirmName() }
+                            .disabled(!canConfirmName)
+                            .accessibilityIdentifier("team.profile.confirm")
                     }
                 }
                 Section("À traiter") {

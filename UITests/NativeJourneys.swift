@@ -191,3 +191,36 @@ extension NativeJourneys {
         let image=XCTAttachment(screenshot:app.screenshot()); image.name="ShiftBrief - Fiche catalogue fictive non confirmée"; image.lifetime = .keepAlways; add(image)
     }
 }
+
+
+extension NativeJourneys {
+    @MainActor
+    func testNewManagerCanEnterEntireNameAndAddFromHome() {
+        let app = XCUIApplication()
+        app.launchArguments += ["--collaboration-fixture", "--new-manager-fixture"]
+        app.launchEnvironment["CARNET_UI_TEST_DATA"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 20))
+        let field = app.textFields["Votre prénom"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.isHittable)
+        XCTAssertFalse(app.buttons["team.today.quickAdd"].exists)
+        let continueButton = app.buttons["team.profile.confirm"]
+        XCTAssertTrue(continueButton.exists)
+        XCTAssertFalse(continueButton.isEnabled)
+        field.tap(); field.typeText("Camille")
+        XCTAssertTrue(field.exists, "Le champ ne doit pas disparaître à la première lettre")
+        XCTAssertEqual(field.value as? String, "Camille")
+        XCTAssertTrue(continueButton.isEnabled)
+        if !continueButton.isHittable { app.swipeUp() }
+        continueButton.tap()
+        let quick = app.buttons["team.today.quickAdd"]
+        XCTAssertTrue(quick.waitForExistence(timeout: 8))
+        if !quick.isHittable { app.swipeDown() }
+        XCTAssertTrue(quick.isHittable)
+        quick.tap()
+        app.buttons["Information"].tap()
+        XCTAssertTrue(app.navigationBars["Information"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Équipe fictive"].exists)
+    }
+}
