@@ -25,6 +25,8 @@
       </BuildActionEntries>
    </BuildAction>
    <TestAction
+      systemAttachmentLifetime = "keepAlways"
+      preferredScreenCaptureFormat = "screenRecording"
       buildConfiguration = "Debug"
       selectedDebuggerIdentifier = "Xcode.DebuggerFoundation.Debugger.LLDB"
       selectedLauncherIdentifier = "Xcode.DebuggerFoundation.Launcher.LLDB"
