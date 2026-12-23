@@ -31,13 +31,16 @@ private let carnetAccent = Color(uiColor: UIColor { traits in
 
 @main
 struct CarnetApp: App {
+    @UIApplicationDelegateAdaptor(ShiftBriefAppDelegate.self) private var appDelegate
+    @StateObject private var group = TeamCloud.shared
     var body: some Scene {
-        WindowGroup { ShiftBriefLaunch().tint(carnetAccent).environment(\.locale, Locale(identifier: "fr_FR")) }
+        WindowGroup { ShiftBriefLaunch().environmentObject(group).tint(carnetAccent).environment(\.locale, Locale(identifier: "fr_FR")) }
     }
 }
 
 /// Plays once per window launch, over the live home screen. Never waits for network or storage.
 private struct ShiftBriefLaunch: View {
+    @EnvironmentObject private var group: TeamCloud
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var entered = false
@@ -45,7 +48,10 @@ private struct ShiftBriefLaunch: View {
     @State private var finished = false
 
     var body: some View {
-        Workbench()
+        Group {
+            if let ref = group.active { TeamWorkbench(reference: ref).id(ref.id) }
+            else { Workbench() }
+        }
             .overlay {
                 if !finished && !reduceMotion {
                     launchArtwork
@@ -106,6 +112,8 @@ private struct ShiftBriefLaunch: View {
 }
 
 struct Workbench: View {
+    @EnvironmentObject private var group: TeamCloud
+    @State private var showTeamSetup = false
     @State private var tab: WorkTab = .today
     @State private var teamPath: [Screen] = []
     @State private var todayPath: [Screen] = []
@@ -246,6 +254,7 @@ struct Workbench: View {
                 NavigationStack { notebook }
             }
         }
+        .sheet(isPresented: $showTeamSetup) { TeamSetup() }
         .sheet(item: $quickCreate, onDismiss: refresh, content: quickEditor)
         .alert("Enregistrement", isPresented: Binding(get: { quickFailure != nil }, set: { if !$0 { quickFailure = nil } })) {
             Button("OK") { quickFailure = nil }
@@ -344,6 +353,11 @@ struct Workbench: View {
                 .padding(.vertical, 6)
             }
             Section("Actions rapides") {
+                if !fixture {
+                    Button { showTeamSetup = true } label: {
+                        line("Créer ou rejoindre une équipe", "Collaboration iCloud sur invitation", "person.2.badge.plus")
+                    }
+                }
                 Button { quickCreate = .meeting } label: {
                     line("Compte rendu / CODIR", "Importer, relire et valider les suites", "text.document")
                 }
@@ -440,6 +454,7 @@ struct Workbench: View {
         List {
             Section {
                 line(fixture ? "Halle Démo" : "Espace équipe", fixture ? "Équipe privée · Accès sur invitation" : "Données sur cet iPhone · Partage non activé", "lock.shield")
+                if !fixture { Button("Créer ou rejoindre une équipe", systemImage: "person.2.badge.plus") { showTeamSetup = true } }
             }
             Section("Coordination") {
                 destinationRow(.planning, "Planning", "Affectations et changements", "calendar")
@@ -564,7 +579,8 @@ struct ArrivalSheet: View {
     var truck: Truck
     var editingFixture: Bool
     var profile: String
-    var confirm: (Date, [String], String) -> Bool
+    var confirm: (Date, [String], String) async -> Bool
+    @State private var saving = false
     @State private var arrival = Date.now
     @State private var author = ""
     @State private var error = false
@@ -598,9 +614,13 @@ struct ArrivalSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Valider") {
-                        if confirm(arrival, choices.filter { departments.contains($0) }, author.trimmingCharacters(in: .whitespaces)) { dismiss() } else { error = true }
+                        guard !saving else { return }; saving = true
+                        Task { @MainActor in
+                            defer { saving = false }
+                            if await confirm(arrival, choices.filter { departments.contains($0) }, author.trimmingCharacters(in: .whitespaces)) { dismiss() } else { error = true }
+                        }
                     }
-                    .disabled(departments.isEmpty || author.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(saving || departments.isEmpty || author.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
         }
@@ -609,9 +629,11 @@ struct ArrivalSheet: View {
 }
 
 
-private struct NewTruckSheet: View {
+struct NewTruckSheet: View {
     @Environment(\.dismiss) private var dismiss
-    var save: (Truck) -> Bool
+    var save: (Truck) async -> Bool
+    @State private var saving = false
+    @State private var truckID = UUID()
     @State private var label = ""
     @State private var expected = Date.now
     @State private var error = false
@@ -628,8 +650,13 @@ private struct NewTruckSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Ajouter") {
-                        if save(Truck(label: label.trimmingCharacters(in: .whitespacesAndNewlines), departments: [], expected: expected)) { dismiss() } else { error = true }
-                    }.disabled(label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        guard !saving else { return }; saving = true
+                        let truck = Truck(id: truckID, label: label.trimmingCharacters(in: .whitespacesAndNewlines), departments: [], expected: expected)
+                        Task { @MainActor in
+                            defer { saving = false }
+                            if await save(truck) { dismiss() } else { error = true }
+                        }
+                    }.disabled(saving || label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }

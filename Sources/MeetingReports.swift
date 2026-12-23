@@ -135,7 +135,8 @@ struct MeetingsView: View {
 struct MeetingEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var report: MeetingReport
-    var save: (MeetingReport) -> Bool
+    var save: (MeetingReport) async -> Bool
+    @State private var saving = false
     @State private var input = ""
     @State private var confidentialityChecked = false
     @State private var showImporter = false
@@ -233,8 +234,12 @@ struct MeetingEditor: View {
                             point.source = ""
                             return point
                         }
-                        if save(reviewed) { dismiss() } else { error = "Enregistrement impossible." }
-                    }.disabled(busy || !validTitle || !validPoints || !confidentialityChecked)
+                        guard !saving else { return }; saving = true
+                        Task { @MainActor in
+                            defer { saving = false }
+                            if await save(reviewed) { dismiss() } else { error = "Enregistrement impossible. Vérifiez la connexion ou les changements de l’équipe." }
+                        }
+                    }.disabled(saving || busy || !validTitle || !validPoints || !confidentialityChecked)
                 }
             }
             .onChange(of: report.title) { _, _ in confidentialityChecked = false }

@@ -14,6 +14,7 @@ struct NotebookEntry: Identifiable, Codable, Equatable {
 
 struct PersonalNotebook: View {
     var fixture: Bool
+    var shareNote: (() -> Void)? = nil
     @State private var entries: [NotebookEntry] = []
     @State private var editor: NotebookEntry?
     @State private var error: String?
@@ -24,7 +25,7 @@ struct PersonalNotebook: View {
         List {
             Section {
                 Label("Sur cet iPhone", systemImage: "lock")
-            } footer: { Text("Ni les tâches, ni les notes, ni les entretiens ne sont envoyés à l’équipe.") }
+            } footer: { Text("Les tâches et entretiens restent privés. Une note peut être partagée volontairement.") }
             Section("Mes tâches") {
                 let tasks = entries.filter { $0.kind == .task }
                 if tasks.isEmpty { Text("Aucune tâche personnelle.").foregroundStyle(.secondary) }
@@ -44,6 +45,7 @@ struct PersonalNotebook: View {
                 }
             }
             Section("Mes notes") {
+                if let shareNote { Button("Partager une note", systemImage: "square.and.arrow.up", action: shareNote) }
                 ForEach(entries.filter { $0.kind != .task }) { entry in
                     Button { editor = entry } label: { row(entry, subtitle: entry.kind.rawValue) }
                         .buttonStyle(.plain)
@@ -118,7 +120,8 @@ struct PersonalNotebook: View {
 struct NotebookEdit: View {
     @Environment(\.dismiss) private var dismiss
     @State var draft: NotebookEntry
-    var save: (NotebookEntry) -> Bool
+    var save: (NotebookEntry) async -> Bool
+    @State private var saving = false
     @State private var error = false
     var body: some View {
         NavigationStack {
@@ -143,8 +146,9 @@ struct NotebookEdit: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Enregistrer") { if save(draft) { dismiss() } else { error = true } }
-                        .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Enregistrer") { guard !saving else { return }; saving = true
+                        Task { @MainActor in defer { saving = false }; if await save(draft) { dismiss() } else { error = true } } }
+                        .disabled(saving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }

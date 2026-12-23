@@ -100,3 +100,49 @@ extension PlanningTests {
         XCTAssertEqual(reports.first { $0.id == second.id }?.title, second.title)
     }
 }
+
+extension PlanningTests {
+    func testSharedRecordsRejectPersonalTasksAndFinancialText() throws {
+        XCTAssertThrowsError(try TeamPayload.encode(NotebookEntry(kind: .task, title: "Privé"), kind: .note))
+        XCTAssertThrowsError(try TeamPayload.encode(NotebookEntry(kind: .interview, title: "Entretien"), kind: .meeting))
+        XCTAssertNoThrow(try TeamPayload.encode(NotebookEntry(kind: .note, title: "Rangement du rayon"), kind: .note))
+        let operation = SharedOperation(title: "CA : 100 euros", author: "Test")
+        XCTAssertThrowsError(try TeamPayload.encode(operation, kind: .operation))
+    }
+    func testSharedPassationCountsAndHistory() throws {
+        var entry = SharedOperation(kind: .handover, title: "Réception fictive", department: "Frais", author: "Test A", received: 12, processed: 8, returned: 1)
+        XCTAssertEqual(entry.remaining, 3)
+        XCTAssertTrue(entry.isShareable)
+        entry.record(.done, by: "Test B", at: Date(timeIntervalSince1970: 100))
+        XCTAssertEqual(entry.status, .done)
+        XCTAssertEqual(entry.history.first?.name, "Test B")
+        entry.acknowledge(by: "Test C"); entry.acknowledge(by: "Test C")
+        XCTAssertEqual(entry.acknowledgements, ["Test C"])
+        entry.processed = 13
+        XCTAssertFalse(entry.isShareable)
+    }
+    func testAvailabilityAndPhotoExpiration() {
+        let start = Date(timeIntervalSince1970: 100)
+        var availability = SharedOperation(kind: .availability, title: "Disponibilité", author: "Test", created: start, availabilityUntil: start.addingTimeInterval(3600))
+        XCTAssertTrue(availability.isAvailable(at: start))
+        XCTAssertFalse(availability.isAvailable(at: start.addingTimeInterval(3600)))
+        availability.status = .done
+        XCTAssertFalse(availability.isAvailable(at: start))
+        let picture = SharedOperation(title: "Signalement fictif", author: "Test", created: start, photo: Data([1]), photoExpiry: start.addingTimeInterval(7*86400))
+        XCTAssertNotNil(picture.visiblePhoto(at: start))
+        XCTAssertNil(picture.visiblePhoto(at: start.addingTimeInterval(7*86400)))
+    }
+}
+
+extension PlanningTests {
+    func testCatalogueLeadingZeroAndDuplicateReference() throws {
+        let source = "Article A\t0000123\tFruits\t12345670\nArticle B\t0000123\tLégumes\t12345670"
+        let articles = try CatalogSnapshot.parseTSV(source)
+        XCTAssertEqual(articles.count, 2)
+        XCTAssertEqual(articles.map(\.reference), ["0000123","0000123"])
+        XCTAssertTrue(articles.allSatisfy { $0.confirmation.contains("non confirmé") })
+        XCTAssertEqual(EAN8.modules("12345670")?.count, 67)
+        XCTAssertNil(EAN8.modules("12345671"))
+        XCTAssertThrowsError(try CatalogSnapshot.parseTSV("Article\t001\tFruits\t123"))
+    }
+}

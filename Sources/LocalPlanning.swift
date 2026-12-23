@@ -102,7 +102,7 @@ private extension String {
     }
 }
 
-private enum PlanningOCR {
+enum PlanningOCR {
     static func read(_ images: [Data]) async throws -> ScanReview {
         try await Task.detached(priority: .userInitiated) {
             var lines: [String] = []
@@ -308,12 +308,13 @@ struct PlanningEditor: View {
     }
 }
 
-private struct ShiftReviewScreen: View {
+struct ShiftReviewScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State var review: ScanReview
     var commitLabel: String
     var editing = false
-    var save: ([ShiftLine]) -> Bool
+    var save: ([ShiftLine]) async -> Bool
+    @State private var saving = false
     @State private var error = false
     var body: some View {
         NavigationStack {
@@ -356,10 +357,14 @@ private struct ShiftReviewScreen: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Enregistrer") {
-                        if save(review.shifts) { dismiss() } else { error = true }
+                        guard !saving else { return }; saving = true
+                        Task { @MainActor in
+                            defer { saving = false }
+                            if await save(review.shifts) { dismiss() } else { error = true }
+                        }
                     }
                     .accessibilityLabel(commitLabel)
-                    .disabled(review.shifts.isEmpty || !review.shifts.allSatisfy(\.valid))
+                    .disabled(saving || review.shifts.isEmpty || !review.shifts.allSatisfy(\.valid))
                 }
             }
         }

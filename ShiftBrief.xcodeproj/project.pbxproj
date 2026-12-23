@@ -19,6 +19,10 @@
 		EA2D7C9D8BB068F06A87760E /* HandoverBrief.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A9B81BE79368A3F04C672A7 /* HandoverBrief.swift */; };
 		F1DE5CCE8CD1E036AB0805B3 /* Notebook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AAE45A55F78646A42FD7CAB /* Notebook.swift */; };
 		F5B4387E806CB555BD484670 /* PlanningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42E3CD3EA0AAA7D5C72A7E92 /* PlanningTests.swift */; };
+		DEADBEEF0000000000000001 /* TeamCloud.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF000000000000000B /* TeamCloud.swift */; };
+		DEADBEEF0000000000000002 /* TeamWorkbench.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF000000000000000C /* TeamWorkbench.swift */; };
+		DEADBEEF0000000000000003 /* SharedOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF000000000000000D /* SharedOperation.swift */; };
+		DEADBEEF0000000000000004 /* PrivateCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF000000000000000E /* PrivateCatalog.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,6 +58,10 @@
 		CEC80976568A218D85E03071 /* HandoverJourney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HandoverJourney.swift; sourceTree = "<group>"; };
 		D77AD19FD292E29B2BCBAAF3 /* CarnetPrototype.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = CarnetPrototype.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		F7BFC479A755CB7FC62D128E /* CarnetTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CarnetTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		DEADBEEF000000000000000B /* TeamCloud.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamCloud.swift; sourceTree = "<group>"; };
+		DEADBEEF000000000000000C /* TeamWorkbench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamWorkbench.swift; sourceTree = "<group>"; };
+		DEADBEEF000000000000000D /* SharedOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedOperation.swift; sourceTree = "<group>"; };
+		DEADBEEF000000000000000E /* PrivateCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCatalog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -77,6 +85,10 @@
 				9AE521D05444EBFEA8AC4891 /* MeetingReports.swift */,
 				4AAE45A55F78646A42FD7CAB /* Notebook.swift */,
 				8100BCB25BD3E980E1DA05E7 /* Operations.swift */,
+				DEADBEEF000000000000000B /* TeamCloud.swift */,
+				DEADBEEF000000000000000C /* TeamWorkbench.swift */,
+				DEADBEEF000000000000000D /* SharedOperation.swift */,
+				DEADBEEF000000000000000E /* PrivateCatalog.swift */,
 				CC03A57DCE67534F93FB093B /* RoundReports.swift */,
 			);
 			path = Sources;
@@ -233,6 +245,10 @@
 				9AE521D05444EBFEA8AC4890 /* MeetingReports.swift in Sources */,
 				F1DE5CCE8CD1E036AB0805B3 /* Notebook.swift in Sources */,
 				82271434E4999B06660A13CC /* Operations.swift in Sources */,
+				DEADBEEF0000000000000001 /* TeamCloud.swift in Sources */,
+				DEADBEEF0000000000000002 /* TeamWorkbench.swift in Sources */,
+				DEADBEEF0000000000000003 /* SharedOperation.swift in Sources */,
+				DEADBEEF0000000000000004 /* PrivateCatalog.swift in Sources */,
 				1BB5A876E98BDD93638C0433 /* RoundReports.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -394,6 +410,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = ShiftBrief;
+				INFOPLIST_KEY_CKSharingSupported = YES;
+				CODE_SIGN_ENTITLEMENTS = Sources/ShiftBrief.entitlements;
 				INFOPLIST_KEY_NSCameraUsageDescription = "ShiftBrief utilise la caméra pour lire le planning sur cet iPhone.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -478,6 +496,8 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = ShiftBrief;
+				INFOPLIST_KEY_CKSharingSupported = YES;
+				CODE_SIGN_ENTITLEMENTS = Sources/ShiftBrief.entitlements;
 				INFOPLIST_KEY_NSCameraUsageDescription = "ShiftBrief utilise la caméra pour lire le planning sur cet iPhone.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				LD_RUNPATH_SEARCH_PATHS = (

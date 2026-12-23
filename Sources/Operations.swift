@@ -78,7 +78,8 @@ struct AgendaEdit: View {
     @Environment(\.dismiss) private var dismiss
     @State var draft: AgendaEntry
     var isEvent: Bool
-    var save: (AgendaEntry) -> Bool
+    var save: (AgendaEntry) async -> Bool
+    @State private var saving = false
     @State private var error = false
     var body: some View {
         NavigationStack {
@@ -94,8 +95,9 @@ struct AgendaEdit: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Enregistrer") { if save(draft) { dismiss() } else { error = true } }
-                        .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Button("Enregistrer") { guard !saving else { return }; saving = true
+                        Task { @MainActor in defer { saving = false }; if await save(draft) { dismiss() } else { error = true } } }
+                        .disabled(saving || draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
         }
@@ -166,7 +168,8 @@ struct RoundEdit: View {
     @Environment(\.dismiss) private var dismiss
     @State var draft: RoundRow
     var profile: String
-    var save: (RoundRow) -> Bool
+    var save: (RoundRow) async -> Bool
+    @State private var saving = false
     @State private var error = false
     @State private var addVerification = false
     @State private var verifier = ""
@@ -210,9 +213,10 @@ struct RoundEdit: View {
                             draft.checkedAt = .now
                             draft.checkedBy = verifier.trimmingCharacters(in: .whitespaces)
                         }
-                        if save(draft) { dismiss() } else { error = true }
+                        guard !saving else { return }; saving = true
+                        Task { @MainActor in defer { saving = false }; if await save(draft) { dismiss() } else { error = true } }
                     }
-                    .disabled([draft.bin, draft.location, draft.area, draft.action, draft.performedBy, draft.loggedBy].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty } || (addVerification && verifier.trimmingCharacters(in: .whitespaces).isEmpty))
+                    .disabled(saving || [draft.bin, draft.location, draft.area, draft.action, draft.performedBy, draft.loggedBy].contains { $0.trimmingCharacters(in: .whitespaces).isEmpty } || (addVerification && verifier.trimmingCharacters(in: .whitespaces).isEmpty))
                 }
             }
         }
