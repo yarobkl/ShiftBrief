@@ -2,6 +2,7 @@ import Foundation
 import CloudKit
 import SwiftUI
 import UIKit
+import UserNotifications
 
 // The local notebook is deliberately not a member of this allowlist.
 enum TeamKind: String, CaseIterable, Identifiable {
@@ -256,6 +257,7 @@ enum TeamError: LocalizedError {
             items = newMap.values.sorted { $0.id < $1.id }
             var named = ref; named.title = title; remember(named)
             name = title; ready = true; writable = mayWrite; lastSync = .now; error = nil
+            await ServiceMode.shared.reconcile(items)
         } catch {
             guard epoch == generation else { return }
             // Fail closed on any loss of access. Never silently show another group's cache.
@@ -302,6 +304,7 @@ enum TeamError: LocalizedError {
             guard let saved = try result.saveResults[id]?.get(), let item = TeamItem(record: saved) else { throw TeamError.notReady }
             guard epoch == generation, active == reference else { return false }
             cached[id] = item; items = cached.values.sorted { $0.id < $1.id }; lastSync = .now; error = nil
+            await ServiceMode.shared.reconcile(items)
             return true
         } catch {
             if let ck = error as? CKError, ck.code == .serverRecordChanged {
@@ -335,7 +338,18 @@ final class ShiftBriefSceneDelegate: NSObject, UIWindowSceneDelegate {
         Task { @MainActor in await TeamCloud.shared.accept(metadata) }
     }
 }
-final class ShiftBriefAppDelegate: NSObject, UIApplicationDelegate {
+final class ShiftBriefAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = self
+        Task { @MainActor in _ = ServiceMode.shared }
+        return true
+    }
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
+        Task { @MainActor in
+            await ServiceMode.shared.handle(response.actionIdentifier)
+            completionHandler()
+        }
+    }
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)

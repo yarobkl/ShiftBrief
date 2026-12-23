@@ -146,3 +146,19 @@ extension PlanningTests {
         XCTAssertThrowsError(try CatalogSnapshot.parseTSV("Article\t001\tFruits\t123"))
     }
 }
+
+extension PlanningTests {
+    func testTableHeaderDoesNotTransposeShifts() {
+        let grid = [
+            ["Nom","22/12/2026","23/12/2026"],
+            ["Test A","05:00 - 12:50","12:00 - 20:00"],
+            ["Test B","Repos","06:00 - 14:00"],
+            ["Test C","06:00 - 14:00"]
+        ]
+        let result = PlanningOCR.parseTable(grid)
+        XCTAssertEqual(result.shifts.map(\.name), ["Test A","Test A","Test B"])
+        XCTAssertEqual(result.shifts.map(\.day), ["22/12/2026","23/12/2026","23/12/2026"])
+        XCTAssertEqual(result.shifts.map(\.start), ["05:00","12:00","06:00"])
+        XCTAssertEqual(result.unresolved.count, 2)
+    }
+}

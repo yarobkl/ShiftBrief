@@ -23,6 +23,7 @@
 		DEADBEEF0000000000000002 /* TeamWorkbench.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF000000000000000C /* TeamWorkbench.swift */; };
 		DEADBEEF0000000000000003 /* SharedOperation.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF000000000000000D /* SharedOperation.swift */; };
 		DEADBEEF0000000000000004 /* PrivateCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF000000000000000E /* PrivateCatalog.swift */; };
+		DEADBEEF0000000000000005 /* ServiceMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEADBEEF000000000000000F /* ServiceMode.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,6 +63,7 @@
 		DEADBEEF000000000000000C /* TeamWorkbench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TeamWorkbench.swift; sourceTree = "<group>"; };
 		DEADBEEF000000000000000D /* SharedOperation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedOperation.swift; sourceTree = "<group>"; };
 		DEADBEEF000000000000000E /* PrivateCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrivateCatalog.swift; sourceTree = "<group>"; };
+		DEADBEEF000000000000000F /* ServiceMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceMode.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -89,6 +91,7 @@
 				DEADBEEF000000000000000C /* TeamWorkbench.swift */,
 				DEADBEEF000000000000000D /* SharedOperation.swift */,
 				DEADBEEF000000000000000E /* PrivateCatalog.swift */,
+				DEADBEEF000000000000000F /* ServiceMode.swift */,
 				CC03A57DCE67534F93FB093B /* RoundReports.swift */,
 			);
 			path = Sources;
@@ -249,6 +252,7 @@
 				DEADBEEF0000000000000002 /* TeamWorkbench.swift in Sources */,
 				DEADBEEF0000000000000003 /* SharedOperation.swift in Sources */,
 				DEADBEEF0000000000000004 /* PrivateCatalog.swift in Sources */,
+				DEADBEEF0000000000000005 /* ServiceMode.swift in Sources */,
 				1BB5A876E98BDD93638C0433 /* RoundReports.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -411,6 +415,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = ShiftBrief;
 				INFOPLIST_KEY_CKSharingSupported = YES;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Proposer le mode en service près du magasin, sans partager votre position.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Suggérer votre arrivée même lorsque ShiftBrief est fermé. Aucun suivi de déplacement partagé.";
 				CODE_SIGN_ENTITLEMENTS = Sources/ShiftBrief.entitlements;
 				INFOPLIST_KEY_NSCameraUsageDescription = "ShiftBrief utilise la caméra pour lire le planning sur cet iPhone.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -497,6 +503,8 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = ShiftBrief;
 				INFOPLIST_KEY_CKSharingSupported = YES;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Proposer le mode en service près du magasin, sans partager votre position.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "Suggérer votre arrivée même lorsque ShiftBrief est fermé. Aucun suivi de déplacement partagé.";
 				CODE_SIGN_ENTITLEMENTS = Sources/ShiftBrief.entitlements;
 				INFOPLIST_KEY_NSCameraUsageDescription = "ShiftBrief utilise la caméra pour lire le planning sur cet iPhone.";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

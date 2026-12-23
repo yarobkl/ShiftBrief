@@ -185,6 +185,7 @@ struct TeamWorkbench: View {
             Section { header; Button("Inviter / gérer les accès", systemImage: "person.2.badge.plus") { Task { await cloud.manage() } }.disabled(!cloud.ready) }
             if cloud.ready {
                 Section("Managers disponibles") {
+                    NavigationLink { ServiceModeView(reference: reference) } label: { Label("Mode en service", systemImage: "bell.badge") }
                     let available = operations.filter { $0.value.isAvailable() }
                     if available.isEmpty { Text("Aucune disponibilité renseignée.").foregroundStyle(.secondary) }
                     ForEach(available) { pair in
@@ -474,7 +475,7 @@ private struct SharePersonalNote: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Annuler") { dismiss() } } }
             .task {
                 do { notes = try CarnetDisk.load([NotebookEntry].self, "notebook")?.filter { $0.kind == .note } ?? [] }
-                catch { error = "Le carnet n’est pas accessible." }
+                catch { self.error = "Le carnet n’est pas accessible." }
             }
             .confirmationDialog("Partager cette note avec \(cloud.name) ?", isPresented: Binding(get: { selected != nil }, set: { if !$0 { selected = nil } }), titleVisibility: .visible, presenting: selected) { note in
                 Button("Partager une copie") {
