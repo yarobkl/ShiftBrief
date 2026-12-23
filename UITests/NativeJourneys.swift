@@ -250,11 +250,16 @@ extension NativeJourneys {
         create.tap()
         let field = app.textFields["Nom de l’espace"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Créer le groupe privé"].isEnabled)
-        if !join.isHittable { app.swipeDown() }
+        // The compact iPhone lazily instantiates list rows below the fold.
+        let submit = app.descendants(matching: .any)["spaces.submitCreate"].firstMatch
+        for _ in 0..<4 { if submit.exists { break }; app.swipeUp() }
+        XCTAssertTrue(submit.waitForExistence(timeout: 5), "Le bouton de validation doit être accessible par défilement")
+        XCTAssertFalse(submit.isEnabled, "Une création vide ne doit jamais être possible")
+        for _ in 0..<4 { if join.isHittable { break }; app.swipeDown() }
         XCTAssertTrue(join.isHittable)
         join.tap()
-        let help = app.staticTexts["spaces.joinHelp"]
+        let help = app.descendants(matching: .any)["spaces.joinHelp"].firstMatch
+        for _ in 0..<3 { if help.exists { break }; app.swipeUp() }
         XCTAssertTrue(help.waitForExistence(timeout: 5))
         XCTAssertFalse(field.exists)
         // No real iCloud creation or invitation is performed in this test.

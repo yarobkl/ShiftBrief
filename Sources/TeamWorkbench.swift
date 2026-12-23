@@ -64,7 +64,9 @@ struct TeamSetup: View {
                                 await cloud.create(kind + " · " + name.trimmingCharacters(in: .whitespaces))
                                 if cloud.ready { dismiss() }
                             }
-                        }.disabled(cloud.busy || !consent || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                        .accessibilityIdentifier("spaces.submitCreate")
+                        .disabled(cloud.busy || !consent || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
                 if showJoin {
