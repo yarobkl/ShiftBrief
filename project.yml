@@ -21,6 +21,7 @@ targets:
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Proposer le mode en service près du magasin, sans partager votre position.
         INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription: Suggérer votre arrivée même lorsque ShiftBrief est fermé. Aucun suivi de déplacement partagé.
         CODE_SIGN_ENTITLEMENTS: Sources/ShiftBrief.entitlements
+        INFOPLIST_FILE: Sources/PrivacyModes.plist
         INFOPLIST_KEY_NSCameraUsageDescription: ShiftBrief utilise la caméra pour lire le planning sur cet iPhone.
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: 1

@@ -162,3 +162,31 @@ extension PlanningTests {
         XCTAssertEqual(result.unresolved.count, 2)
     }
 }
+
+extension PlanningTests {
+    func testRitualOccurrenceIsStableAndPerDay() throws {
+        let c = Calendar(identifier:.gregorian)
+        let day = try XCTUnwrap(c.date(from:DateComponents(year:2026,month:12,day:23)))
+        let ritual = RitualTemplate(title:"Contrôle",department:"Rayon fictif",author:"Test",hour:9,minute:0,weekdays:[1,2,3,4,5,6,7])
+        let first = try XCTUnwrap(ritual.occurrence(on:day,calendar:c))
+        let second = try XCTUnwrap(ritual.occurrence(on:day.addingTimeInterval(3600),calendar:c))
+        XCTAssertEqual(first.id,second.id)
+        XCTAssertNotEqual(first.id,ritual.occurrence(on:day.addingTimeInterval(86400),calendar:c)?.id)
+        XCTAssertEqual(c.component(.hour,from:try XCTUnwrap(first.due)),9)
+    }
+}
+
+extension PlanningTests {
+    func testManagerTrainingConfirmationUpdatesOnlySelectedPerson() {
+        var formation=SharedOperation(kind:.training,title:"Formation fictive",author:"Manager test")
+        let a=SharedOperation.TrainingMember(name:"Test A"),b=SharedOperation.TrainingMember(name:"Test B")
+        formation.trainees=[a,b]
+        XCTAssertTrue(formation.isShareable)
+        formation.confirmTraining(a.id,by:"Manager test")
+        XCTAssertEqual(formation.completedTrainingCount,1)
+        XCTAssertEqual(formation.status,.pending)
+        formation.confirmTraining(b.id,by:"Manager test")
+        XCTAssertEqual(formation.completedTrainingCount,2)
+        XCTAssertEqual(formation.status,.done)
+    }
+}

@@ -45,6 +45,22 @@ struct SharedOperation: Codable, Identifiable, Equatable {
     var photo: Data?
     var photoExpiry: Date?
     var availabilityUntil: Date?
+    struct TrainingMember: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var name: String
+        var completed = false
+        var completedBy: String?
+    }
+    var trainees: [TrainingMember]? = nil
+    var requiredTrainingCount: Int { trainees?.count ?? 0 }
+    var completedTrainingCount: Int { trainees?.filter(\.completed).count ?? 0 }
+    mutating func confirmTraining(_ member: UUID, by manager: String) {
+        guard kind == .training, let index = trainees?.firstIndex(where: { $0.id == member }), trainees?[index].completed == false else { return }
+        trainees?[index].completed = true
+        trainees?[index].completedBy = manager
+        if let name = trainees?[index].name { history.append(Change(name: manager, text: name + " : formation réalisée")) }
+        if requiredTrainingCount > 0 && requiredTrainingCount == completedTrainingCount { status = .done }
+    }
 
     var remaining: Int { max(0, received - processed - returned) }
     var isShareable: Bool {
@@ -56,6 +72,10 @@ struct SharedOperation: Codable, Identifiable, Equatable {
               received >= 0, processed >= 0, returned >= 0,
               processed <= received, returned <= received - processed,
               (photo?.count ?? 0) <= 135_000 else { return false }
+        if kind == .training {
+            guard let trainees, !trainees.isEmpty, trainees.count <= 100,
+                  trainees.allSatisfy({ !$0.name.isEmpty && MeetingReport.isOperationalText($0.name) && MeetingReport.isOperationalText($0.completedBy ?? "") }) else { return false }
+        } else if trainees != nil { return false }
         if photo != nil { guard let expiry = photoExpiry, expiry <= created.addingTimeInterval(7 * 86400) else { return false } }
         if kind == .availability { return availabilityUntil != nil && photo == nil }
         return true

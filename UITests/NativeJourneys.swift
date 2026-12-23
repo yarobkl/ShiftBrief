@@ -98,3 +98,33 @@ extension NativeJourneys {
         XCTAssertTrue(app.staticTexts["Faire le point terrain QA"].waitForExistence(timeout: 8))
     }
 }
+
+extension NativeJourneys {
+    @MainActor
+    func testCollaborativeScreensWithIsolatedFixture() {
+        let app = XCUIApplication()
+        app.launchArguments += ["--collaboration-fixture"]
+        app.launchEnvironment["CARNET_UI_TEST_DATA"] = UUID().uuidString
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Équipe fictive"].waitForExistence(timeout: 8))
+        let action=app.staticTexts["Contrôle rayon fictif"]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        action.tap()
+        let done=app.buttons["Fait"]
+        if !done.isHittable { app.swipeUp() }
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        done.tap()
+        XCTAssertTrue(app.navigationBars["Aujourd’hui"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.staticTexts["Contrôle rayon fictif"].exists)
+        XCTAssertTrue(app.staticTexts["Relève fictive"].exists)
+        let attachment=XCTAttachment(screenshot:app.screenshot());attachment.name="ShiftBrief - Relève fictive et action traitée";attachment.lifetime = .keepAlways; add(attachment)
+        app.navigationBars.buttons["team.spaces"].tap()
+        let codir=app.buttons["CODIR fictif"]
+        XCTAssertTrue(codir.waitForExistence(timeout: 10));codir.tap()
+        XCTAssertTrue(app.staticTexts["CODIR fictif"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Relève fictive"].exists)
+        XCTAssertTrue(app.staticTexts["Information CODIR fictive"].exists)
+        let codirShot=XCTAttachment(screenshot:app.screenshot());codirShot.name="ShiftBrief - Espace CODIR fictif distinct";codirShot.lifetime = .keepAlways;add(codirShot)
+    }
+}

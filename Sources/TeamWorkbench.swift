@@ -65,13 +65,14 @@ private struct OperationRowData: Identifiable {
 }
 private enum TeamTab: Hashable { case today, team, notebook }
 private enum TeamCompose: Identifiable {
-    case operation(SharedOperation.Kind), delivery, meeting, shift, round, deadline, event
+    case operation(SharedOperation.Kind), delivery, meeting, shift, scan, round, deadline, event
     var id: String {
         switch self {
         case .operation(let type): return type.rawValue
         case .delivery: return "delivery"
         case .meeting: return "meeting"
         case .shift: return "shift"
+        case .scan: return "scan"
         case .round: return "round"
         case .deadline: return "deadline"
         case .event: return "event"
@@ -100,7 +101,15 @@ struct TeamWorkbench: View {
             .sorted { $0.value.created > $1.value.created }
     }
     private var pending: [OperationRowData] { operations.filter { $0.value.kind.actionable && $0.value.status != .done } }
-    private var hasProfile: Bool { !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var isDemo: Bool {
+        #if DEBUG
+        return ProcessInfo.processInfo.arguments.contains("--collaboration-fixture")
+        #else
+        return false
+        #endif
+    }
+    private var effectiveName: String { isDemo ? "Test Manager" : displayName }
+    private var hasProfile: Bool { !effectiveName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     var body: some View {
         TabView(selection: $tab) {
             Tab("Aujourd’hui", systemImage: "sun.max", value: .today) {
@@ -195,7 +204,18 @@ struct TeamWorkbench: View {
                         Button("Signaler ma disponibilité", systemImage: "person.crop.circle.badge.plus") { draft = .operation(.availability) }
                     }
                 }
+                Section("Bilan collectif") {
+                    let today = Calendar.current.startOfDay(for: .now)
+                    let sevenDays = Calendar.current.date(byAdding:.day,value:-7,to:today) ?? today
+                    let week = operations.filter {$0.value.created >= sevenDays && $0.value.kind.actionable}
+                    let lastWeekStart = Calendar.current.date(byAdding:.day,value:-14,to:today) ?? today
+                    let lastWeek = operations.filter {$0.value.created >= lastWeekStart && $0.value.created < sevenDays && $0.value.kind.actionable}
+                    LabeledContent("Actions clôturées, 7 jours",value:String(week.filter{$0.value.status == .done}.count))
+                    LabeledContent("7 jours précédents",value:String(lastWeek.filter{$0.value.status == .done}.count))
+                    Text("Bilan des actions du groupe uniquement, pas de performance ni de classement individuel.").font(.footnote).foregroundStyle(.secondary)
+                }
                 Section("Coordination") {
+                    NavigationLink { ManagerGuideView() } label: { Label("Guide du manager", systemImage: "book") }
                     ForEach(SharedOperation.Kind.allCases.filter { $0 != .availability }, id: \.self) { kind in
                         NavigationLink {
                             List {
@@ -204,8 +224,9 @@ struct TeamWorkbench: View {
                             }.navigationTitle(kind.rawValue)
                         } label: { Label(kind.rawValue, systemImage: kind.icon) }
                     }
+                    NavigationLink { RitualSettings(reference: reference, profile: effectiveName) } label: { Label("Rituels récurrents", systemImage: "clock.badge.checkmark") }
                     NavigationLink { PrivateCatalogView(reference: reference) } label: { Label("Catalogue", systemImage: "barcode.viewfinder") }
-                    ForEach(TeamKind.allCases.filter { $0 != .operation && $0 != .catalogue }) { kind in
+                    ForEach(TeamKind.allCases.filter { $0 != .operation && $0 != .catalogue && $0 != .ritualTemplate }) { kind in
                         NavigationLink {
                             List {
                                 ForEach(cloud.items.filter { $0.kind == kind }) { item in
@@ -224,7 +245,7 @@ struct TeamWorkbench: View {
     }
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
-            Button("Espaces", systemImage: "person.2") { showSpaces = true }.labelStyle(.iconOnly)
+            Button("Espaces", systemImage: "person.2") { showSpaces = true }.labelStyle(.iconOnly).accessibilityIdentifier("team.spaces")
         }
         ToolbarItem(placement: .topBarTrailing) {
             Menu {
@@ -237,12 +258,13 @@ struct TeamWorkbench: View {
                 Button("Campagne", systemImage: "calendar") { draft = .operation(.campaign) }
                 Button("Camion", systemImage: "truck.box") { draft = .delivery }
                 Button("Compte rendu", systemImage: "text.document") { draft = .meeting }
+                Button("Importer le planning", systemImage: "document.viewfinder") { draft = .scan }
                 Button("Créneau", systemImage: "calendar") { draft = .shift }
                 Button("Ronde", systemImage: "checklist") { draft = .round }
                 Button("Date clé", systemImage: "clock") { draft = .deadline }
                 Button("Événement", systemImage: "calendar.badge.clock") { draft = .event }
             } label: { Label("Ajouter", systemImage: "plus") }
-                .disabled(!cloud.ready || !cloud.writable || !hasProfile)
+                .disabled(!cloud.ready || !cloud.writable || !hasProfile).accessibilityIdentifier("team.add")
         }
     }
     private func operationRow(_ item: TeamItem, _ value: SharedOperation) -> some View {
@@ -267,25 +289,29 @@ struct TeamWorkbench: View {
         case .note: return item.value(NotebookEntry.self)?.title ?? "Note"
         case .operation: return item.value(SharedOperation.self)?.title ?? "Action"
         case .catalogue: return "Catalogue"
+        case .ritualTemplate: return "Rituel"
+        case .planningBatch: return item.value(SharedPlanningBatch.self)?.title ?? "Planning"
         }
     }
     @ViewBuilder private func composer(_ compose: TeamCompose) -> some View {
         switch compose {
         case .operation(let kind):
-            SharedOperationEditor(value: SharedOperation(kind: kind, author: displayName), audience: cloud.name, writable: true, profile: displayName) {
+            SharedOperationEditor(value: SharedOperation(kind: kind, author: effectiveName), audience: cloud.name, writable: true, profile: effectiveName) {
                 await cloud.save($0, kind: .operation, in: reference)
             }
         case .delivery:
             NewTruckSheet { await cloud.save($0, kind: .truck, in: reference) }
         case .meeting:
             MeetingEditor(report: MeetingReport()) { await cloud.save($0, kind: .meeting, in: reference) }
+        case .scan:
+            SharedPlanningImport(reference: reference, profile: effectiveName)
         case .shift:
             ShiftReviewScreen(review: ScanReview(shifts: [ShiftLine()]), commitLabel: "Partager le créneau") { rows in
                 guard rows.count == 1, let row = rows.first else { return false }
                 return await cloud.save(row, kind: .shift, in: reference)
             }
         case .round:
-            RoundEdit(draft: RoundRow(), profile: displayName) { await cloud.save($0, kind: .round, in: reference) }
+            RoundEdit(draft: RoundRow(), profile: effectiveName) { await cloud.save($0, kind: .round, in: reference) }
         case .deadline, .event:
             let isEvent = compose.id == "event"
             AgendaEdit(draft: AgendaEntry(), isEvent: isEvent) { await cloud.save($0, kind: isEvent ? .event : .deadline, in: reference) }
@@ -293,15 +319,20 @@ struct TeamWorkbench: View {
     }
     @ViewBuilder private func editor(_ selected: TeamSelection) -> some View {
         let item = selected.item
-        if let operation = item.value(SharedOperation.self), item.kind == .operation {
-            SharedOperationEditor(value: operation, audience: cloud.name, writable: cloud.writable && hasProfile, profile: displayName, existing: true) {
+        if item.kind == .planningBatch, let batch = item.value(SharedPlanningBatch.self) {
+            NavigationStack { SharedPlanningDetail(batch: batch) }
+        } else if item.kind == .operation, let value = item.value(SharedOperation.self), value.kind == .scanHelp,
+                  let photo = value.visiblePhoto(), cloud.writable, hasProfile {
+            SharedPlanningImport(reference: reference, profile: effectiveName, request: item, incoming: photo)
+        } else if let operation = item.value(SharedOperation.self), item.kind == .operation {
+            SharedOperationEditor(value: operation, audience: cloud.name, writable: cloud.writable && hasProfile, profile: effectiveName, existing: true) {
                 await cloud.save($0, kind: .operation, original: item, in: reference)
             }
         } else if cloud.writable {
             switch item.kind {
             case .truck:
                 if let value = item.value(Truck.self) {
-                    ArrivalSheet(truck: value, editingFixture: false, profile: displayName) { time, departments, author in
+                    ArrivalSheet(truck: value, editingFixture: false, profile: effectiveName) { time, departments, author in
                         var updated = value; updated.arrived = time; updated.confirmed = .now; updated.confirmedBy = author; updated.departments = departments
                         return await cloud.save(updated, kind: .truck, original: item, in: reference)
                     }
@@ -315,12 +346,12 @@ struct TeamWorkbench: View {
                     }
                 }
             case .round:
-                if let value = item.value(RoundRow.self) { RoundEdit(draft: value, profile: displayName) { await cloud.save($0, kind: .round, original: item, in: reference) } }
+                if let value = item.value(RoundRow.self) { RoundEdit(draft: value, profile: effectiveName) { await cloud.save($0, kind: .round, original: item, in: reference) } }
             case .deadline, .event:
                 if let value = item.value(AgendaEntry.self) { AgendaEdit(draft: value, isEvent: item.kind == .event) { await cloud.save($0, kind: item.kind, original: item, in: reference) } }
             case .note:
                 if let note = item.value(NotebookEntry.self) { NotebookEdit(draft: note) { await cloud.save($0, kind: .note, original: item, in: reference) } }
-            case .operation, .catalogue: EmptyView()
+            case .operation, .catalogue, .ritualTemplate, .planningBatch: EmptyView()
             }
         } else {
             NavigationStack { List { Text(itemLabel(item)); Text("Lecture seule").foregroundStyle(.secondary) }.navigationTitle(item.kind.title) }
@@ -338,6 +369,7 @@ struct SharedOperationEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var photo: PhotosPickerItem?
     @State private var contact = ""
+    @State private var traineeName = ""
     @State private var confirmed = false
     @State private var original: SharedOperation?
     @State private var busy = false
@@ -358,6 +390,32 @@ struct SharedOperationEditor: View {
                         if value.due != nil { DatePicker("Échéance", selection: Binding(get: { value.due ?? .now }, set: { value.due = $0 })) }
                     }
                 }.disabled(!writable)
+                if value.kind == .training {
+                    Section("Équipe concernée") {
+                        Text("\(value.completedTrainingCount) / \(value.requiredTrainingCount) formations confirmées")
+                            .font(.subheadline)
+                        ForEach(value.trainees ?? []) { trainee in
+                            HStack {
+                                Label(trainee.name, systemImage: trainee.completed ? "checkmark.circle.fill" : "circle")
+                                Spacer()
+                                if existing && writable && !trainee.completed {
+                                    Button("Confirmer"){ value.confirmTraining(trainee.id, by: profile); publish(quick:true) }.buttonStyle(.borderless)
+                                }
+                            }
+                        }
+                        if writable && !existing {
+                            HStack {
+                                TextField("Prénom", text: $traineeName)
+                                Button("Ajouter") {
+                                    var members=value.trainees ?? []
+                                    members.append(.init(name:traineeName.trimmingCharacters(in:.whitespacesAndNewlines)))
+                                    value.trainees=members;traineeName=""
+                                }.disabled(traineeName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                            }
+                        }
+                        Text("Seul un manager confirme la réalisation. Pas de résultat individuel ni de dossier RH.").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
                 if value.kind == .handover {
                     Section("Palettes de la journée") {
                         Stepper("Reçues : \(value.received)", value: $value.received, in: 0...1000)
@@ -383,7 +441,7 @@ struct SharedOperationEditor: View {
                         }
                     }
                 }
-                if existing && writable && value.kind.actionable {
+                if existing && writable && value.kind.actionable && value.kind != .training {
                     Section("Actions rapides") {
                         Button("Je m’en occupe", systemImage: "hand.raised") { value.record(.handling, by: profile); publish(quick: true) }
                         Button("Fait", systemImage: "checkmark.circle") { value.record(.done, by: profile); publish(quick: true) }
@@ -446,6 +504,7 @@ struct SharedOperationEditor: View {
             result.status = value.status
             result.history = value.history
             result.acknowledgements = value.acknowledgements
+            result.trainees = value.trainees
             value = result
         }
         busy = true

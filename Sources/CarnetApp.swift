@@ -457,6 +457,7 @@ struct Workbench: View {
                 if !fixture { Button("Créer ou rejoindre une équipe", systemImage: "person.2.badge.plus") { showTeamSetup = true } }
             }
             Section("Coordination") {
+                NavigationLink { ManagerGuideView() } label: { Label("Guide du manager", systemImage: "book") }
                 destinationRow(.planning, "Planning", "Affectations et changements", "calendar")
                 destinationRow(.dates, "Dates clés", "Échéances et responsables", "clock")
                 destinationRow(.events, "Événements", "Agenda de la halle", "calendar.badge.clock")

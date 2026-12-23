@@ -2,6 +2,7 @@ import Foundation
 import CoreLocation
 import UserNotifications
 import SwiftUI
+import UIKit
 
 @MainActor final class ServiceMode: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let shared = ServiceMode()
@@ -103,6 +104,26 @@ import SwiftUI
         let value = SharedOperation(kind: .availability, title: "Disponibilité", department: department, author: name, availabilityUntil: Date.now.addingTimeInterval(Double(hours)*3600))
         if !(await cloud.save(value, kind: .operation, in: target)) { error = "Disponibilité non partagée. Réessayez depuis l’équipe." }
     }
+    func notifyChanges(previous: [TeamItem], current: [TeamItem]) async {
+        guard isOnDuty() else { return }
+        let preference = UserDefaults.standard.string(forKey:"ServiceMode.news") ?? "Essentiel"
+        let volunteer = UserDefaults.standard.bool(forKey:"ServiceMode.scanVolunteer")
+        guard preference != "Silence" else { return }
+        let old = Dictionary(uniqueKeysWithValues:previous.map {($0.id,$0)})
+        for item in current where item.kind == .operation {
+            guard let value=item.value(SharedOperation.self), value.author != name,
+                  value.kind != .availability else {continue}
+            if value.kind == .scanHelp && (!volunteer || !PlanningIntelligence.available) { continue }
+            if preference == "Essentiel" && !value.kind.actionable && value.kind != .handover {continue}
+            let prior = old[item.id]?.value(SharedOperation.self)
+            guard prior == nil || prior?.status != value.status else {continue}
+            let info = UNMutableNotificationContent()
+            info.title = value.kind == .scanHelp ? "Une relecture est demandée" : "Votre équipe a une mise à jour"
+            info.body = "Ouvrez ShiftBrief pour consulter l’information."
+            // Generic lock-screen previews; never include coworker names or photos.
+            try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:"shiftbrief.news."+item.id,content:info,trigger:nil))
+        }
+    }
     func clearRituals() async {
         let center = UNUserNotificationCenter.current()
         let old = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(Self.prefix) }.map(\.identifier)
@@ -143,10 +164,14 @@ struct ServiceModeView: View {
     @State private var department = ""
     @State private var radius = 200.0
     @State private var hours = 8
+    @AppStorage("ServiceMode.news") private var news = "Essentiel"
+    @AppStorage("ServiceMode.scanVolunteer") private var scanVolunteer = false
     var body: some View {
         Form {
             Section("Votre service") {
                 Stepper("Durée : \(hours) h", value: $hours, in: 1...12)
+                Picker("Informations",selection:$news){ForEach(["Essentiel","Tout","Silence"],id:\.self){Text($0)}}
+                if PlanningIntelligence.available { Toggle("Recevoir les demandes de relecture",isOn:$scanVolunteer) }
                 if mode.isOnDuty() { Button("Terminer mon service", role: .destructive) { Task { await mode.stopLocally() } } }
                 else { Button("Activer les rappels de ce poste") { Task { await mode.requestNotifications(); mode.startLocally(hours: hours); await mode.reconcile(cloud.items) } } }
                 Text("Aucun pointage. Les rappels concernent les actions ouvertes et s’arrêtent à la fin du service.").font(.footnote)

@@ -7,7 +7,7 @@ import UserNotifications
 // The local notebook is deliberately not a member of this allowlist.
 enum TeamKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
-    case truck, shift, meeting, round, deadline, event, note, operation, catalogue
+    case truck, shift, meeting, round, deadline, event, note, operation, catalogue, ritualTemplate, planningBatch
     var title: String {
         switch self {
         case .truck: return "Livraisons"
@@ -19,6 +19,8 @@ enum TeamKind: String, CaseIterable, Identifiable {
         case .note: return "Notes partagées"
         case .operation: return "Coordination"
         case .catalogue: return "Catalogue"
+        case .ritualTemplate: return "Rituels"
+        case .planningBatch: return "Plannings validés"
         }
     }
     var icon: String {
@@ -32,6 +34,8 @@ enum TeamKind: String, CaseIterable, Identifiable {
         case .note: return "note.text"
         case .operation: return "checklist"
         case .catalogue: return "barcode.viewfinder"
+        case .ritualTemplate: return "clock.badge.checkmark"
+        case .planningBatch: return "calendar"
         }
     }
     func recordName(_ uuid: UUID) -> String { rawValue + "-" + uuid.uuidString.lowercased() }
@@ -72,6 +76,12 @@ enum TeamPayload {
                   MeetingReport.isOperationalText(note.title), MeetingReport.isOperationalText(note.detail)
             else { throw TeamError.privateData }
         } else if value is NotebookEntry { throw TeamError.privateData }
+        if kind == .planningBatch {
+            guard let batch = value as? SharedPlanningBatch, batch.isShareable else { throw TeamError.privateData }
+        }
+        if kind == .ritualTemplate {
+            guard let template = value as? RitualTemplate, template.isShareable else { throw TeamError.privateData }
+        }
         if kind == .catalogue {
             guard let catalogue = value as? CatalogSnapshot, catalogue.isShareable else { throw TeamError.privateData }
         }
@@ -139,7 +149,34 @@ enum TeamError: LocalizedError {
     private var cached: [CKRecord.ID: TeamItem] = [:]
     private var epoch = UUID()
     private var refreshing = false
+    private var subscribedScopes = Set<Bool>()
     private var accountObserver: NSObjectProtocol?
+    #if DEBUG
+    private var demoRecords: [String: [CKRecord.ID:TeamItem]] = [:]
+    private var demo: Bool { ProcessInfo.processInfo.arguments.contains("--collaboration-fixture") }
+    private func seedDemo() {
+        var team = TeamReference(zone: CKRecordZone.ID(zoneName:"shiftbrief-demo-team",ownerName:CKCurrentUserDefaultName),owned:true)
+        team.title = "Équipe fictive"
+        var codir = TeamReference(zone: CKRecordZone.ID(zoneName:"shiftbrief-demo-codir",ownerName:CKCurrentUserDefaultName),owned:true)
+        codir.title = "CODIR fictif"
+        known = [team,codir]
+        let example = SharedOperation(kind:.action,title:"Contrôle rayon fictif",department:"Rayon test",author:"Test A")
+        let handover = SharedOperation(kind:.handover,title:"Relève fictive",department:"Rayon test",author:"Test B",received:12,processed:8)
+        let announcement = SharedOperation(kind:.announcement,title:"Information CODIR fictive",author:"Test C")
+        for (ref,values) in [(team,[example,handover]),(codir,[announcement])] {
+            for value in values {
+                let r = CKRecord(recordType:"ShiftBriefItem",recordID:CKRecord.ID(recordName:TeamKind.operation.recordName(value.id),zoneID:ref.zoneID))
+                r["kind"] = TeamKind.operation.rawValue as CKRecordValue
+                if let data = try? JSONEncoder().encode(value) { r["payload"] = data as CKRecordValue }
+                if let item = TeamItem(record:r) { demoRecords[ref.id,default:[:]][r.recordID]=item }
+            }
+        }
+        active = team; loadDemo(team)
+    }
+    private func loadDemo(_ ref: TeamReference) {
+        cached=demoRecords[ref.id] ?? [:]; items=cached.values.sorted{$0.id<$1.id}; name=ref.title ?? "Groupe fictif"; ready=true; writable=true; lastSync = .now
+    }
+    #endif
     // No CloudKit access at startup unless a user has explicitly selected a group.
     var container: CKContainer { CKContainer(identifier: Self.containerID) }
     private func database(_ ref: TeamReference) -> CKDatabase {
@@ -147,12 +184,15 @@ enum TeamError: LocalizedError {
     }
 
     private init() {
+        #if DEBUG
+        if demo { seedDemo(); return }
+        #endif
         let defaults = UserDefaults.standard
         known = (defaults.data(forKey: savedKey).flatMap { try? JSONDecoder().decode([TeamReference].self, from: $0) }) ?? []
         active = defaults.data(forKey: selectionKey).flatMap { try? JSONDecoder().decode(TeamReference.self, from: $0) }
         accountObserver = NotificationCenter.default.addObserver(forName: .CKAccountChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in
-                self?.known = []; self?.persistKnown(); self?.activate(nil, force: true)
+                self?.known = []; self?.subscribedScopes = []; self?.persistKnown(); self?.activate(nil, force: true)
             }
         }
     }
@@ -168,6 +208,13 @@ enum TeamError: LocalizedError {
     }
     func activate(_ ref: TeamReference?, force: Bool = false) {
         guard force || !busy else { return }
+        #if DEBUG
+        if demo {
+            active=ref; items=[]; cached=[:]; ready=false; writable=false
+            if let ref {loadDemo(ref)}
+            return
+        }
+        #endif
         epoch = UUID()
         active = ref; token = nil; cached = [:]; items = []
         name = "Équipe iCloud"; ready = false; writable = false; lastSync = nil; error = nil
@@ -175,6 +222,9 @@ enum TeamError: LocalizedError {
         else { UserDefaults.standard.removeObject(forKey: selectionKey) }
     }
     func create(_ rawName: String) async {
+        #if DEBUG
+        if demo { error = "Création réelle désactivée pendant ce test."; return }
+        #endif
         let title = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty, title.count <= 80, !busy else { return }
         busy = true; defer { busy = false }; error = nil
@@ -213,6 +263,9 @@ enum TeamError: LocalizedError {
         } catch { self.error = message(error) }
     }
     func discover() async {
+        #if DEBUG
+        if demo { return }
+        #endif
         guard !busy else { return }
         busy = true; defer { busy = false }; error = nil
         do {
@@ -228,8 +281,13 @@ enum TeamError: LocalizedError {
         } catch { self.error = message(error) }
     }
     func refresh() async {
+        #if DEBUG
+        if demo { if let ref=active {loadDemo(ref)}; return }
+        #endif
         guard let ref = active, !refreshing, !busy else { return }
         let generation = epoch
+        let previous = cached
+        let hadVerified = ready
         refreshing = true; defer { refreshing = false }
         do {
             try await account()
@@ -253,11 +311,60 @@ enum TeamError: LocalizedError {
                 if !batch.moreComing { break }
             } while true
             guard epoch == generation, active == ref else { return }
+            if mayWrite {
+                let templates = newMap.values.filter { $0.kind == .ritualTemplate }.compactMap { $0.value(RitualTemplate.self) }
+                let occurrences = templates.compactMap { $0.occurrence(on: .now) }
+                let missing = occurrences.filter { value in newMap[CKRecord.ID(recordName: TeamKind.operation.recordName(value.id), zoneID: ref.zoneID)] == nil }
+                if !missing.isEmpty {
+                    let records = try missing.prefix(80).map { value -> CKRecord in
+                        let record = CKRecord(recordType:"ShiftBriefItem",recordID:CKRecord.ID(recordName:TeamKind.operation.recordName(value.id),zoneID:ref.zoneID))
+                        record["kind"] = TeamKind.operation.rawValue as CKRecordValue
+                        record["payload"] = try TeamPayload.encode(value,kind:.operation) as CKRecordValue
+                        return record
+                    }
+                    // If a colleague already created the occurrence, the server refuses overwriting it.
+                    if let saved = try? await db.modifyRecords(saving: records, deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: false) {
+                        for (key,result) in saved.saveResults {
+                            if let record = try? result.get(), let item = TeamItem(record: record) { newMap[key] = item }
+                        }
+                    }
+                }
+            }
+            guard epoch == generation, active == ref else { return }
+            // Best-effort owner cleanup, no artificial guarantee of deletion while all phones are offline.
+            if ref.owned {
+                var expired: [CKRecord] = []
+                for item in newMap.values where item.kind == .operation {
+                    guard var value = item.value(SharedOperation.self), value.photo != nil,
+                          let expiry = value.photoExpiry, expiry <= Date.now else { continue }
+                    value.photo = nil; value.photoExpiry = nil
+                    let a = NSKeyedArchiver(requiringSecureCoding: true); item.record.encodeSystemFields(with: a); a.finishEncoding()
+                    if let reader = try? NSKeyedUnarchiver(forReadingFrom: a.encodedData), let record = CKRecord(coder: reader),
+                       let data = try? TeamPayload.encode(value, kind: .operation) {
+                        reader.finishDecoding(); record["kind"] = TeamKind.operation.rawValue as CKRecordValue; record["payload"] = data as CKRecordValue; expired.append(record)
+                    }
+                }
+                if !expired.isEmpty, let deleted = try? await db.modifyRecords(saving: Array(expired.prefix(40)), deleting: [], savePolicy: .ifServerRecordUnchanged, atomically: false) {
+                    for (key,result) in deleted.saveResults {
+                        if let record = try? result.get(), let item = TeamItem(record: record) { newMap[key] = item }
+                    }
+                }
+            }
+            guard epoch == generation, active == ref else { return }
             token = next; cached = newMap
             items = newMap.values.sorted { $0.id < $1.id }
             var named = ref; named.title = title; remember(named)
             name = title; ready = true; writable = mayWrite; lastSync = .now; error = nil
             await ServiceMode.shared.reconcile(items)
+            if hadVerified { await ServiceMode.shared.notifyChanges(previous: Array(previous.values), current: items) }
+            if !subscribedScopes.contains(ref.owned) {
+                let id = ref.owned ? "shiftbrief-private-v1" : "shiftbrief-shared-v1"
+                let subscription = CKDatabaseSubscription(subscriptionID: id)
+                let info = CKSubscription.NotificationInfo()
+                info.shouldSendContentAvailable = true
+                subscription.notificationInfo = info
+                if (try? await db.save(subscription)) != nil { subscribedScopes.insert(ref.owned) }
+            }
         } catch {
             guard epoch == generation else { return }
             // Fail closed on any loss of access. Never silently show another group's cache.
@@ -266,6 +373,9 @@ enum TeamError: LocalizedError {
         }
     }
     func manage() async {
+        #if DEBUG
+        if demo { error = "Invitation iCloud non disponible dans ce test fictif."; return }
+        #endif
         guard let ref = active, ready, !busy else { return }
         do {
             let record = try await database(ref).record(for: CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: ref.zoneID))
@@ -284,6 +394,15 @@ enum TeamError: LocalizedError {
         do {
             let encoded = try TeamPayload.encode(value, kind: kind)
             let id = CKRecord.ID(recordName: kind.recordName(value.id), zoneID: reference.zoneID)
+            #if DEBUG
+            if demo {
+                let r = CKRecord(recordType:"ShiftBriefItem",recordID:id)
+                r["kind"] = kind.rawValue as CKRecordValue; r["payload"] = encoded as CKRecordValue
+                guard let item = TeamItem(record:r) else {return false}
+                demoRecords[reference.id,default:[:]][id]=item;loadDemo(reference)
+                return true
+            }
+            #endif
             let record: CKRecord
             if let original {
                 guard original.record.recordID == id else { throw TeamError.invalidGroup }
@@ -343,6 +462,15 @@ final class ShiftBriefAppDelegate: NSObject, UIApplicationDelegate, UNUserNotifi
         UNUserNotificationCenter.current().delegate = self
         Task { @MainActor in _ = ServiceMode.shared }
         return true
+    }
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any], fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard CKNotification(fromRemoteNotificationDictionary: userInfo) != nil else { completionHandler(.noData); return }
+        Task { @MainActor in
+            let cloud = TeamCloud.shared
+            guard cloud.active != nil else { completionHandler(.noData); return }
+            await cloud.refresh()
+            completionHandler(cloud.ready ? .newData : .failed)
+        }
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         Task { @MainActor in
